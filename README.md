@@ -104,9 +104,12 @@ bootloader. `xbl.elf` carries the memory map copied into `a71Pkg`.
 ## Known gaps
 
 - Not booted. One image was flashed: ABL hand-off works, then the SoC resets
-  with `TZBSP_ERR_FATAL_SMMU_FAULT`. The phoenix platform reprograms the UFS
-  SMMU (`EnableUfsIOC`, `UfsSmmuConfigForOtherBootDev`), which the Samsung a52q
-  platform does not; both are now 0 and the firmware is rebuilt, untested.
+  with `TZBSP_ERR_FATAL_SMMU_FAULT`. UFSDxe is the first driver that does DMA
+  through an APPS-SMMU domain, and the phoenix config makes the firmware own the
+  UFS SMMU (`EnableUfsIOC`, `UfsSmmuConfigForOtherBootDev`); the Samsung a52q
+  platform owns neither. Both are now 0, and the QTEE/TZApps removed_region
+  (`0x86200000`, 45 MiB) is restated as reserved in the memory map. Firmware is
+  rebuilt; untested.
 - No serial capture exists, so nothing here is hardware-verified.
 - `Binaries` are the SM7150 `phoenix` set; the Samsung charger/CCIC driver is
   absent, so charging is unavailable in the firmware.
