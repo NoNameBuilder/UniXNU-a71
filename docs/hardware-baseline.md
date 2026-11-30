@@ -115,10 +115,19 @@ latches a frame and needs a DSI commit to show a new one.
 `USE_CUSTOM_DISPLAY_DRIVER = 0` selects `SimpleFbDxe`, which only maps the
 `Display Reserved` region (`0x9C000000`+`0x1800000`) and exposes GOP; it never
 touches DSI. That is why a payload that reaches DXE still shows a black screen:
-nothing re-inits or refreshes the panel after the bootloader blanks it. There is
-no panel XML for this panel in the tree (the Samsung entries are
-`Panel_ss_ea_f10_fhd_cmd.xml` and `Panel_ss_eb_f10_fhd_cmd.xml`), so
-`DisplayDxe` cannot be selected as-is.
+nothing re-inits or refreshes the panel after the bootloader blanks it.
+
+A panel configuration taken from the live tree is prepared at
+`uefi/Platforms/Samsung/a71Pkg/RawFiles/Panel_ss_a71_S6E3FA9_fhd_cmd.xml` (same schema and quirks as
+`Panel_ss_ea_f10_fhd_cmd.xml`, values from the `ss_dsi_panel_S6E3FA9_AMB667UM06_FHD`
+node). It is **not wired in**. `DisplayDxe` is binary-only and picks a panel from
+a baked table: the XML names are literals in `DisplayDxe.patched.efi`, the panel
+list is selected by `lcd id` read from the `LCD_ID_DET` GPIO
+(`get_Panel_Id: lcd id = %d`), and `0xC14400` does not appear in the binary, so a
+new filename is never opened. Using it needs either a patched table entry
+(id `0xC14400` -> this XML) or replacing an existing slot's bytes while keeping
+its name; both are binary edits of a prebuilt driver and are not done yet.
+Until then the screen stays dark and `sec_log` is the only output.
 
 ## Power
 
