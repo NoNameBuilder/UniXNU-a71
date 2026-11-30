@@ -92,11 +92,14 @@ Measured with `scripts/verify.py log` on `/proc/last_kmsg` after each flash:
 | 6 | `MemoryInitPei` | `"Removed Region (QTEE/TZApps)" ... and "PIL Reserved" Overla` |
 | 7 | `PILDxe` | 2 MiB log: DxeCore up, drivers ran, `pil-abl Failed to read from partition`, `Auto processing of uefipil.cfg failed. Calling target pan` |
 
-There is no `abl` partition on this phone; the phoenix `uefipil.cfg` auto-loads
-ABL, so `PILDxe` panics. `a71Pkg/RawFiles/uefipil.cfg` keeps ABL in the
-allowlist (so list initialisation cannot fail) but drops it from `[AUTO]`, and
-`RAW.inc` embeds that copy. `verify.py fw` fails the build if the phoenix
-default comes back.
+There is an `abl` partition (`/dev/block/sdd5`, GPT GUID
+`bd6928a1-4ce0-a038-4f3a-1495e3eddffb`, the GUID `uefipil.cfg` asks for), so
+the read failure is not a missing partition: `PILDxe` reads partitions through
+the UFS block stack, and `UFSDxe` is disabled here. Loading ABL is also not
+wanted — it is the bootloader this payload replaces — so
+`a71Pkg/RawFiles/uefipil.cfg` keeps ABL in the `[RETAIL]` allowlist (so list
+initialisation cannot fail) and drops it from `[AUTO]`. `RAW.inc` embeds that
+copy and `verify.py fw` fails the build if the phoenix default comes back.
 
 Other lines from attempt 7 that are not fatal:
 `UsbConfigLibOpenProtocols: gPmicNpaClientSS2 cannot be created`,
@@ -106,7 +109,16 @@ Other lines from attempt 7 that are not fatal:
 
 Panel `S6E3FA9_AMB667UM06_FHD`, 1080x2400, from
 `msm_drm.dsi_display0=ss_dsi_panel_S6E3FA9_AMB667UM06_FHD:` and
-`lcd_id=0xC14400`.
+`lcd_id=0xC14400`. The bootloader tree marks it `dsi_cmd_mode`, so the panel
+latches a frame and needs a DSI commit to show a new one.
+
+`USE_CUSTOM_DISPLAY_DRIVER = 0` selects `SimpleFbDxe`, which only maps the
+`Display Reserved` region (`0x9C000000`+`0x1800000`) and exposes GOP; it never
+touches DSI. That is why a payload that reaches DXE still shows a black screen:
+nothing re-inits or refreshes the panel after the bootloader blanks it. There is
+no panel XML for this panel in the tree (the Samsung entries are
+`Panel_ss_ea_f10_fhd_cmd.xml` and `Panel_ss_eb_f10_fhd_cmd.xml`), so
+`DisplayDxe` cannot be selected as-is.
 
 ## Power
 
