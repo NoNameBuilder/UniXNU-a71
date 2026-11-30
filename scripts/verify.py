@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Offline checks for the A71 port.
+
+Ground truth comes from the shipped firmware, never from our own build:
+the stock device tree and BL images describe the hardware, and a sec_log
+dump describes what the bootloader actually ran. The subcommands turn those
+into pass/fail results so a boot attempt can be judged without guessing.
+
+  verify.py log FILE      stage timeline and verdict for one last_kmsg dump
+  verify.py fw [--uefi D] firmware volume vs Include/DXE.inc
+  verify.py selftest      parser check on a synthetic log
+"""
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+SHIM = b"A71SHIM cleared to jump"
+
+DRIVER_RE = re.compile(r"Loading driver at 0x[0-9A-Fa-f]+ EntryPoint=0x[0-9A-Fa-f]+ (\S+)")
+RESET_RE = re.compile(r"TZ OEM_RESET_REASON :: (\w+)")
+
+
+def boot_segment(data: bytes) -> bytes:
+    """Return the payload part of the newest boot attempt.
+
+    sec_log keeps older attempts and the bootloader appends its own log after
+    a reset, so the segment ends at the next `** XBL(` header.
+    """
+    pos = data.rfind(SHIM)
+    if pos < 0:
+        return data
+    end = data.find(b"** XBL(", pos)
+    return data[pos:end if end >= 0 else len(data)]
+
+
+def parse_log(data: bytes) -> dict:
+    seg = boot_segment(data)
+    text = seg.decode("latin1", "replace")
+
+    drivers = DRIVER_RE.findall(text)
+    stages = []
+    if SHIM in seg:
+        stages.append("shim")
+    if "Project Silicium" in text:
+        stages.append("banner")
+    if "Loading DxeCore" in text or drivers:
+        stages.append("dxe")
+    ebs = re.search(r"Exit (?:EBS|BootServices)", text)
+    if ebs:
+        stages.append("exit-boot-services")
+    kernel = re.search(r"(Starting kernel|Booting XNU|Darwin Kernel|XNU kernel)", text)
+    if kernel:
+        stages.append("kernel")
+
+    reset = RESET_RE.search(text)
+    if reset is None:
+        # The bootloader prints the reason on the next boot, after the reset.
+        all_reset = RESET_RE.findall(data.decode("latin1", "replace"))
+        reset_reason = all_reset[-1] if all_reset else None
+    else:
+        reset_reason = reset.group(1)
+    tail = text[-4000:]
+    return {
+        "stages": stages,
+        "drivers": drivers,
+        "last_driver": drivers[-1] if drivers else None,
+        "reset_reason": reset_reason,
+        "boot_services_exited": ebs is not None,
+        "kernel_seen": kernel is not None,
+        "tail": tail,
+    }
+
+
+def verdict(r: dict) -> tuple[str, int]:
+    if "shim" not in r["stages"]:
+        return "BL did not reach the shim", 3
+    if "dxe" not in r["stages"]:
+        return "DXE core did not load", 4
+    if not r["boot_services_exited"]:
+        who = r["last_driver"] or "unknown"
+        why = r["reset_reason"] or "no reset reason"
+        return f"stopped at driver {who} ({why})", 2
+    if r["kernel_seen"]:
+        return "reached the kernel", 0
+    return "boot services exited, kernel entry not seen", 1
+
+
+def cmd_log(args) -> int:
+    data = Path(args.file).read_bytes()
+    r = parse_log(data)
+    print(f"stages: {' -> '.join(r['stages']) or 'none'}")
+    print(f"drivers loaded: {len(r['drivers'])}")
+    if r["drivers"]:
+        print(f"last driver: {r['last_driver']}")
+    if r["reset_reason"]:
+        print(f"reset reason: {r['reset_reason']}")
+    text, code = verdict(r)
+    print(f"verdict: {text}")
+    return code
+
+
+def guid_bytes(guid: str) -> bytes:
+    import uuid
+    return uuid.UUID(guid).bytes_le
+
+
+def inf_guid(path: Path) -> str | None:
+    m = re.search(r"FILE_GUID\s*=\s*([0-9A-Fa-f-]{36})", path.read_text(errors="replace"))
+    return m.group(1) if m else None
+
+
+def listed_infos(inc: Path, defines: dict) -> list[tuple[str, bool]]:
+    """Return (INF path, enabled) for one platform DXE list.
+
+    Handles `#` comments and the `!if $(NAME) == 1` / `!endif` guards.
+    """
+    out, stack, active = [], [], True
+    for raw in inc.read_text().splitlines():
+        line = raw.strip()
+        if line.startswith("!if "):
+            expr = line[4:]
+            m = re.fullmatch(r"\$\((\w+)\)\s*==\s*(\w+)", expr)
+            cond = bool(m) and defines.get(m.group(1)) == m.group(2)
+            stack.append(active)
+            active = active and cond
+            continue
+        if line.startswith("!endif"):
+            active = stack.pop() if stack else True
+            continue
+        enabled = line.startswith("INF ") and active
+        if enabled or line.startswith("# INF "):
+            out.append((line.split("INF ", 1)[1], enabled))
+    return out
+
+
+def cmd_fw(args) -> int:
+    dev = Path(__file__).resolve().parent.parent
+    uefi = Path(args.uefi).resolve()
+    fv = uefi / "Build/a71Pkg/DEBUG_CLANGPDB/FV/FVMAIN.Fv"
+    fd = uefi / "Build/a71Pkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd"
+    for p in (fv, fd):
+        assert p.is_file(), f"missing build output: {p}"
+
+    blob = fv.read_bytes()
+    pkg = dev / "uefi/Platforms/Samsung/a71Pkg"
+    dsc = (pkg / "a71.dsc").read_text()
+    defines = dict(re.findall(r"^\s*(\w+)\s*=\s*(\w+)\s*$", dsc, re.M))
+
+    want, banned = [], []
+    for rel, enabled in listed_infos(pkg / "Include/DXE.inc", defines):
+        inf = next((p for p in (uefi / rel, uefi / "Mu_Basecore" / rel, uefi / "Common/Mu" / rel,
+                                uefi / "Silicon/Silicium" / rel) if p.is_file()), None)
+        if inf is None:
+            print(f"skip (not found): {rel}")
+            continue
+        guid = inf_guid(inf)
+        if guid is None:
+            print(f"skip (no FILE_GUID): {rel}")
+            continue
+        (want if enabled else banned).append((rel, guid))
+
+    missing = [n for n, g in want if guid_bytes(g) not in blob]
+    stale = [n for n, g in banned if guid_bytes(g) in blob]
+    for n in missing:
+        print(f"FAIL missing from FV: {n}")
+    for n in stale:
+        print(f"FAIL disabled but still in FV: {n}")
+    print(f"listed: {len(want)}, disabled: {len(banned)}")
+    print(f"FD: {fd.stat().st_size} bytes")
+    print("verdict: " + ("ok" if not missing and not stale else "mismatch"))
+    return 0 if not missing and not stale else 1
+
+
+def parse_reserved_dts(path: Path) -> list[tuple[str, int, int]]:
+    """Reserved-memory nodes (name, base, size) from a dtc-decompiled DTS."""
+    text = path.read_text(errors="replace")
+    i = text.find("reserved-memory {")
+    assert i >= 0, "no reserved-memory node in device tree"
+    depth, seen, j = 0, False, i
+    while j < len(text):
+        c = text[j]
+        if c == "{":
+            depth += 1
+            seen = True
+        elif c == "}":
+            depth -= 1
+            if seen and depth == 0:
+                break
+        j += 1
+    out, name = [], None
+    for line in text[i:j + 2].splitlines():
+        m = re.match(r"\s*(?:[\w,.\-]+:\s*)?([\w,.\-]+@[\w.]+)\s*\{", line)
+        if m:
+            name = m.group(1)
+        r = re.search(r"reg = <0x([0-9a-fA-F]+) 0x([0-9a-fA-F]+) 0x([0-9a-fA-F]+) 0x([0-9a-fA-F]+)>", line)
+        if r and name:
+            base = (int(r.group(1), 16) << 32) | int(r.group(2), 16)
+            size = (int(r.group(3), 16) << 32) | int(r.group(4), 16)
+            out.append((name, base, size))
+            name = None
+    return out
+
+
+def parse_memmap(path: Path) -> list[tuple[str, int, int, str]]:
+    """{name, base, size} descriptors from MemoryMapLib.c."""
+    text = path.read_text()
+    rows = re.findall(r'\{\s*"([^"]+)",\s*(0x[0-9A-Fa-f]+),\s*(0x[0-9A-Fa-f]+),\s*(\w+)', text)
+    return [(n, int(b, 16), int(s, 16), h) for n, b, s, h in rows]
+
+
+def parse_xbl_map(path: Path) -> list[tuple[str, int, int, str]]:
+    """(name, base, size, hob option) descriptors from the xbl.elf table."""
+    blob = path.read_bytes()
+    pat = re.compile(rb"0x([0-9a-fA-F]{8}), 0x([0-9a-fA-F]{8}), \"([^\"]+)\",\s+(\w+),")
+    out, seen = [], set()
+    for m in pat.finditer(blob):
+        key = m.groups()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((m.group(3).decode(), int(m.group(1), 16), int(m.group(2), 16), m.group(4).decode()))
+    return out
+
+
+def cmd_map(args) -> int:
+    dev = Path(__file__).resolve().parent.parent
+    xbl = parse_xbl_map(Path(args.xbl))
+    mmap = parse_memmap(dev / "uefi/Platforms/Samsung/a71Pkg/Library/MemoryMapLib/MemoryMapLib.c")
+
+    live = []
+    if args.dtb:
+        dts = Path(args.dtb)
+        if dts.suffix != ".dts":
+            import subprocess
+            dts = dev / "tmp/live.dts"
+            dts.parent.mkdir(exist_ok=True)
+            subprocess.run(["dtc", "-I", "dtb", "-O", "dts", "-o", str(dts), str(Path(args.dtb))],
+                           check=True, stderr=subprocess.DEVNULL)
+        live = parse_reserved_dts(dts)
+
+    own = {(n, b, s): hob for n, b, s, hob in mmap}
+    fails = 0
+    for name, base, size, hob in xbl:
+        if name == "Kernel":
+            print(f"drop  Kernel {base:#012x}+{size:#010x}  reserved by XBL, released to UEFI")
+            continue
+        hit = next(((n, b, s), h) for (n, b, s), h in own.items() if n == name)
+        if hit is None:
+            print(f"FAIL  {name:28s} missing from MemoryMapLib")
+            fails += 1
+        elif hit[0][1] != base or hit[0][2] != size:
+            print(f"FAIL  {name:28s} map {hit[0][1]:#x}+{hit[0][2]:#x} != xbl {base:#x}+{size:#x}")
+            fails += 1
+        elif hit[1] != hob:
+            print(f"FAIL  {name:28s} hob {hit[1]} != xbl {hob}")
+            fails += 1
+    known = {n for n, _, _, _ in xbl}
+    for name, base, size, _hob in mmap:
+        if name in known:
+            continue
+        node = next(((ln, lb, ls) for ln, lb, ls in live if lb == base), None)
+        if node is None:
+            print(f"add   {name:28s} {base:#012x}+{size:#010x}  not in xbl, no live dt node")
+        elif node[2] != size:
+            print(f"FAIL  {name:28s} {base:#012x}+{size:#010x} != live {node[0]} {node[2]:#x}")
+            fails += 1
+        else:
+            print(f"add   {name:28s} {base:#012x}+{size:#010x}  matches live {node[0]}")
+    print(f"xbl descriptors: {len(xbl)}, map descriptors: {len(mmap)}")
+    print("verdict: " + ("ok" if not fails else f"{fails} mismatches"))
+    return 0 if not fails else 1
+
+
+def cmd_selftest(_args) -> int:
+    sample = (
+        SHIM + b" jump to the firmware volume\n"
+        b"Project Silicium for Samsung Galaxy A71\n"
+        b"Loading driver at 0x1000 EntryPoint=0x2000 PcdDxe.efi\n"
+        b"Loading driver at 0x3000 EntryPoint=0x4000 UFSDxe.e\n"
+        b"TZ OEM_RESET_REASON :: TZBSP_ERR_FATAL_SMMU_FAULT\n"
+    )
+    r = parse_log(sample)
+    assert r["stages"] == ["shim", "banner", "dxe"], r["stages"]
+    assert r["last_driver"] == "UFSDxe.e", r["last_driver"]
+    assert r["reset_reason"] == "TZBSP_ERR_FATAL_SMMU_FAULT"
+    assert verdict(r) == ("stopped at driver UFSDxe.e (TZBSP_ERR_FATAL_SMMU_FAULT)", 2)
+    print("selftest: ok")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("log", help="analyse a sec_log/last_kmsg dump")
+    p.add_argument("file")
+    p.set_defaults(func=cmd_log)
+    p = sub.add_parser("fw", help="check the firmware volume against DXE.inc")
+    p.add_argument("--uefi", default=str(Path.home() / "a71/uefi"))
+    p.set_defaults(func=cmd_fw)
+    p = sub.add_parser("map", help="check MemoryMapLib against the xbl.elf descriptor table")
+    p.add_argument("--xbl", required=True, help="BL xbl.elf from the firmware package")
+    p.add_argument("--dtb", help="live device tree, to confirm regions added after xbl")
+    p.set_defaults(func=cmd_map)
+    p = sub.add_parser("selftest")
+    p.set_defaults(func=cmd_selftest)
+    args = ap.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

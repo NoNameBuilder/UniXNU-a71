@@ -71,7 +71,34 @@ does all of the above and writes `package.manifest.json`.
 Compile the hardware tree on its own:
 
 ```sh
-dtc -I dts -O dtb -i socs/sm7150/dts -o /tmp/a71.dtb dts/a71.dts
+dtc -I dts -O dtb -i socs/sm7150/dts -o tmp/a71.dtb dts/a71.dts
+```
+
+## Verifying a boot attempt
+
+`scripts/boot-test.sh` wraps build, flash and log handling; `scripts/verify.py`
+holds the checks and compares against the bootloader, not against our own
+build.
+
+```sh
+scripts/boot-test.sh build     # firmware + boot image, run the FV check
+scripts/boot-test.sh flash     # build, write boot.img, verify the readback
+scripts/boot-test.sh analyze   # pull /proc/last_kmsg and judge the attempt
+scripts/boot-test.sh cycle     # flash, wait for recovery, analyze
+
+python3 scripts/verify.py log  <last_kmsg>
+python3 scripts/verify.py fw   --uefi ../uefi
+python3 scripts/verify.py map  --xbl xbl.elf --dtb live.dtb
+```
+
+`log` reports the stages the payload reached and the driver that stopped it.
+`fw` checks every entry of `Include/DXE.inc` against the built firmware volume.
+`map` checks every `MemoryMapLib` descriptor against the `xbl.elf` table and
+the live FDT. The device tree on a booted phone is ground truth for the
+regions the bootloader adds after `xbl.elf`:
+
+```sh
+adb shell su -c 'cat /sys/firmware/fdt' > live.dtb
 ```
 
 ## Firmware inputs
@@ -99,7 +126,7 @@ bootloader. `xbl.elf` carries the memory map copied into `a71Pkg`.
 | `SILICIUM_UEFI.fd` | 3 MiB | 76 DXE drivers, base `0x9FC00000` |
 | `kernel.macho` | 51 MB | arm64, `NOUNDEFS\|PIE` |
 | `payload.img` | 64 MiB | kernel + firmware + DarwinBoot |
-| `boot.img` | 68.5 MB | header v1, gzip shim+FD, appended DTB |
+| `boot.img` | 11.5 MB | header v1, gzip shim+FD, 64 MiB ramdisk compressed |
 
 ## Known gaps
 

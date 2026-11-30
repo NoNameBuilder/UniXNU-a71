@@ -2,19 +2,21 @@
 
 // SM-A715F stock XBL memory map, from the A715FXXSBDXB1 xbl.elf descriptor
 // table. The coarse "Kernel" reservation is dropped so UEFI can use the DRAM
-// below HYP. The QTEE/TZApps removed_region is not in that table, so it is
-// restated here from the stock boot.img DTB; unlisted DRAM gets no mapping and
-// no HOB, so it must be listed to stay out of DXE.
+// below HYP. Two regions are not in that table and are restated from the
+// bootloader's device tree as it appears on a booted system
+// (/sys/firmware/fdt): QTEE/TZApps removed_region and the Samsung
+// debug/log buffer. Unlisted DRAM gets no mapping and no HOB, so it must be
+// listed to stay out of DXE. scripts/verify.py map re-checks both.
 STATIC
 EFI_MEMORY_REGION_DESCRIPTOR
 gMemoryDescriptor[] = {
   // Name, Address, Length, HobOption, ResourceType, ResourceAttribute, MemoryType, ArmAttribute
 
   // DDR Regions
-  {"SEC DEBUG/LOG", 0xA1400000, 0x00400000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+  {"SEC DEBUG/LOG", 0xA1400000, 0x00800000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"AOP CMD DB", 0x85F20000, 0x00020000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"SMEM", 0x86000000, 0x00200000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
-  {"Removed Region (QTEE/TZApps)", 0x86200000, 0x02D00000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+  {"Removed Region (QTEE/TZApps)", 0x86200000, 0x05600000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"PIL Reserved", 0x8AB00000, 0x0CB00000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"DXE Heap", 0x97700000, 0x04500000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
   {"Sched Heap", 0x9BC00000, 0x00400000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},

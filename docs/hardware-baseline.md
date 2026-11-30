@@ -43,9 +43,17 @@ copied verbatim into `uefi/Platforms/Samsung/a71Pkg/Library/MemoryMapLib`.
 DRAM starts at `0x80000000`. `dts/a71.dts` exports `0xA2B00000` upward to XNU
 and keeps the low range as disabled inventory.
 
-Reserved-memory nodes from the LineageOS boot DTB agree with this layout:
-`removed_region` `0x86200000`+`0x2D00000`, `qseecom_region` `0x9E400000`+
-`0x1400000`, `cdsp_sec_regions` `0x9F800000`+`0x1E00000`.
+Reserved-memory nodes from the boot DTB agree with this layout:
+`removed_region` `0x86200000`+`0x2D00000` (stock Android 13 boot image) and
+`0x86200000`+`0x5600000` (live LineageOS 23.2 FDT, `/sys/firmware/fdt`; the
+larger value is used), `qseecom_region` `0x9E400000`+`0x1400000`,
+`cdsp_sec_regions` `0x9F800000`+`0x1E00000`, and `sec_debug_region`
+`0xA1400000`+`0x800000`.
+
+`scripts/verify.py map --xbl <xbl.elf> --dtb <live.dtb>` re-checks every
+descriptor in `MemoryMapLib` against the `xbl.elf` table and the live FDT: it
+must match the 64 non-Kernel XBL entries exactly, and regions added afterwards
+(`SEC DEBUG/LOG`, `Removed Region`) must match the bootloader's device tree.
 
 **Pending:** 6 GiB is described. The 8 GiB SKU (`0x280000000` end) needs a
 measurement before its bank is added.
