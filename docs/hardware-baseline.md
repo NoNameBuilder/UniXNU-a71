@@ -69,7 +69,18 @@ measurement before its bank is added.
 | Debug UART (`ttyHS8`) | `0x00A88000` | SPI 355 | GENI, `androidboot.sec_atd.tty=/dev/ttyHS8` |
 | USB3 DRD | `0x0A600000` | | `androidboot.usbcontroller=a600000.dwc3` |
 | MDSS | `0x0AE00000` | | 1080x2400 panel |
-| SMMU | `0x15000000` | | |
+| SMMU | `0x15000000` | | apps-smmu, 79 stream-match groups |
+
+### SMMU users
+
+The bootloader's device tree lists `iommus` only for the multimedia and DSP
+blocks: video (`non_secure_cb`, `secure_*_cb`), camera (`msm_cam_smmu_*`),
+`msm_fastrpc_compute_cb*` and the KGSL test nodes (`/sys/firmware/fdt` on
+LineageOS 23.2, same set in the stock boot DTB). UFS, SDCC and the USB3
+controller have no `iommus` property, so the bootloader leaves them outside
+the apps SMMU. A UEFI driver that programs a domain for them changes state the
+Samsung TZ owns and the SoC resets with `TZBSP_ERR_FATAL_SMMU_FAULT`; the
+phoenix `UFSDxe` does exactly that, so it stays out of the FV.
 
 ## Display
 
