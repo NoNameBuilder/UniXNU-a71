@@ -160,12 +160,30 @@ def cmd_fw(args) -> int:
     dsc = (pkg / "a71.dsc").read_text()
     defines = dict(re.findall(r"^\s*(\w+)\s*=\s*(\w+)\s*$", dsc, re.M))
 
+    # UniXNUPkg and DarwinBootPkg are not in the UEFI checkout: the build driver
+    # copies the assembled tree into out/a71/<profile>/a71/tree, and that is the
+    # only place their INFs exist. Without it the loader stack was never checked.
+    tree = Path(args.tree).resolve() if args.tree else None
+    if tree is None:
+        found = sorted((dev.parent / "UniXNU/out/a71").glob("*/a71/tree"))
+        tree = found[-1] if found else None
+
+    roots = [uefi, uefi / "Mu_Basecore", uefi / "Common/Mu",
+             uefi / "Silicon/Silicium", uefi / "Platforms/Samsung"]
+    if tree is not None:
+        # The assembled tree nests each package under package/ or drivers/<name>/,
+        # and tree/package is a symlink, which rglob does not follow.
+        roots.append(tree)
+        roots.append(tree / "package")
+        roots += [p for p in (tree / "drivers").glob("*") if p.is_dir()]
+
     want, banned = [], []
     for rel, enabled in listed_infos(pkg / "Include/DXE.inc", defines):
-        inf = next((p for p in (uefi / rel, uefi / "Mu_Basecore" / rel, uefi / "Common/Mu" / rel,
-                                uefi / "Silicon/Silicium" / rel) if p.is_file()), None)
+        inf = next((r / rel for r in roots if (r / rel).is_file()), None)
+        if inf is None and tree is not None and tree.is_dir():
+            inf = next(iter(tree.rglob(rel)), None)
         if inf is None:
-            print(f"skip (not found): {rel}")
+            print(f"FAIL unresolved INF (not in the tree or the checkout): {rel}")
             continue
         guid = inf_guid(inf)
         if guid is None:
@@ -564,6 +582,8 @@ def main() -> int:
     p.set_defaults(func=cmd_log)
     p = sub.add_parser("fw", help="check the firmware volume against DXE.inc")
     p.add_argument("--uefi", default=str(Path.home() / "a71/uefi"))
+    p.add_argument("--tree", help="assembled tree with UniXNUPkg/DarwinBootPkg "
+                                 "(default: newest UniXNU/out/a71/*/a71/tree)")
     p.set_defaults(func=cmd_fw)
     p = sub.add_parser("dts", help="check the board device tree against the live one")
     p.add_argument("--dtb", required=True, help="live dtb (or dtc-decompiled .dts)")
