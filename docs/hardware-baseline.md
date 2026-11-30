@@ -105,6 +105,22 @@ Other lines from attempt 7 that are not fatal:
 `UsbConfigLibOpenProtocols: gPmicNpaClientSS2 cannot be created`,
 `[AW8624Dxe] fwload - ERR - fail!`.
 
+### Loader stack
+
+Attempt 7 could not have reached a kernel even past `PILDxe`: the volume had no
+code that reads the payload. `DXE.inc` now also lists `a71Pkg/Drivers/DecompressDxe`
+(the `uefi-chunks` Tiano decompressor), `UniXNURamDiskDxe` (publishes the
+ramdisk as Block I/O), `UniXNUDxe` (registers the boot option), the `UniXNU`
+application and `DarwinBootPkg/Driver/DarwinBoot` (loads `kernel.macho`).
+`verify.py fw` resolves those INFs through the assembled tree and checks each
+`FILE_GUID` is in `FVMAIN`; it reports 75 listed modules and `UFSDxe` as the
+only disabled one. The flashed image predates this change.
+
+`DecompressDxe` is local because this `MdePkg/Library/BaseUefiDecompressLib`
+exposes the legacy three-argument `UefiDecompress (Source, Destination,
+Scratch)` — it reads the uncompressed size from the Tiano header, so the EFI
+protocol's size arguments are dropped.
+
 ## Display
 
 Panel `S6E3FA9_AMB667UM06_FHD`, 1080x2400, from
