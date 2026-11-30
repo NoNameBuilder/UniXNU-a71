@@ -244,6 +244,21 @@ def cmd_map(args) -> int:
 
     own = {(n, b, s): hob for n, b, s, hob in mmap}
     fails = 0
+
+    def clash(base: int, size: int, skip: str) -> tuple[str, int, int] | None:
+        # MemoryInitPei only rejects overlapping AddMem ranges; AddDev entries
+        # nest on purpose (IMEM cookie, GPU_CPR, DISP_CC).
+        for n, b, s, h in mmap:
+            if h == "AddMem" and n != skip and b < base + size and base < b + s:
+                return n, b, s
+        return None
+
+    for name, base, size, _hob in mmap:
+        other = clash(base, size, name)
+        if other:
+            print(f"FAIL  {name:28s} overlaps {other[0]} ({other[1]:#x}+{other[2]:#x})")
+            fails += 1
+
     for name, base, size, hob in xbl:
         if name == "Kernel":
             print(f"drop  Kernel {base:#012x}+{size:#010x}  reserved by XBL, released to UEFI")
@@ -265,11 +280,16 @@ def cmd_map(args) -> int:
         node = next(((ln, lb, ls) for ln, lb, ls in live if lb == base), None)
         if node is None:
             print(f"add   {name:28s} {base:#012x}+{size:#010x}  not in xbl, no live dt node")
-        elif node[2] != size:
-            print(f"FAIL  {name:28s} {base:#012x}+{size:#010x} != live {node[0]} {node[2]:#x}")
-            fails += 1
+        elif size >= node[2]:
+            print(f"add   {name:28s} {base:#012x}+{size:#010x}  covers live {node[0]}")
         else:
-            print(f"add   {name:28s} {base:#012x}+{size:#010x}  matches live {node[0]}")
+            other = clash(base, node[2], name)
+            if other:
+                print(f"warn  {name:28s} live {node[0]} is {node[2]:#x}, kept {size:#x} "
+                      f"to avoid overlapping {other[0]}")
+            else:
+                print(f"FAIL  {name:28s} {size:#x} undersizes live {node[0]} {node[2]:#x}")
+                fails += 1
     print(f"xbl descriptors: {len(xbl)}, map descriptors: {len(mmap)}")
     print("verdict: " + ("ok" if not fails else f"{fails} mismatches"))
     return 0 if not fails else 1

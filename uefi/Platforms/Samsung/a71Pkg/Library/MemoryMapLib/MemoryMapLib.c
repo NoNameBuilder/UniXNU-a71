@@ -6,7 +6,13 @@
 // bootloader's device tree as it appears on a booted system
 // (/sys/firmware/fdt): QTEE/TZApps removed_region and the Samsung
 // debug/log buffer. Unlisted DRAM gets no mapping and no HOB, so it must be
-// listed to stay out of DXE. scripts/verify.py map re-checks both.
+// listed to stay out of DXE.
+//
+// The live tree says removed_region reaches 0x8CB00000, but "PIL Reserved"
+// starts at 0x8AB00000 and MemoryInitPei aborts on overlapping descriptors
+// ("Overlapping"). The XBL boundary (0x86200000+0x2D00000) is kept; the
+// 0x88F00000..0x8AB00000 hole stays unlisted, which already keeps it out of
+// DXE. scripts/verify.py map checks both the table and the overlap rule.
 STATIC
 EFI_MEMORY_REGION_DESCRIPTOR
 gMemoryDescriptor[] = {
@@ -16,7 +22,7 @@ gMemoryDescriptor[] = {
   {"SEC DEBUG/LOG", 0xA1400000, 0x00800000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"AOP CMD DB", 0x85F20000, 0x00020000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"SMEM", 0x86000000, 0x00200000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
-  {"Removed Region (QTEE/TZApps)", 0x86200000, 0x05600000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+  {"Removed Region (QTEE/TZApps)", 0x86200000, 0x02D00000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"PIL Reserved", 0x8AB00000, 0x0CB00000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"DXE Heap", 0x97700000, 0x04500000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
   {"Sched Heap", 0x9BC00000, 0x00400000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
