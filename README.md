@@ -1,0 +1,99 @@
+# UniXNU-a71
+
+Samsung Galaxy A71 (SM-A715F, SM7150-AA Snapdragon 730) port of
+[UniXNU](https://github.com/UniXNU/UniXNU) for iPadOS 17.7.11 (21H461).
+
+Status: **builds end to end on Linux**. The UEFI platform, XNU kernel, payload
+and boot image all build; nothing has been flashed or booted yet.
+
+## What is here
+
+| Path | Contents |
+| --- | --- |
+| `board.toml` | Board selection, kernel fragments, payload identity |
+| `dts/a71.dts` | Board DTS: model, DRAM range, SoC include |
+| `socs/sm7150/` | Shared SM7150 facts: 8 CPUs, PSCI, GIC-500, timer |
+| `uefi/Platforms/Samsung/a71Pkg/` | Mu-Silicium platform: memory map, configuration map, DSC/FDF (Binaries from `phoenix`) |
+| `configs/a71_defconfig` | Minimal bring-up kernel configuration |
+| `docs/hardware-baseline.md` | Measured addresses, memory map, panel, firmware sources |
+| `porting.toml` | Per-area record, all areas `planned` |
+
+## Prerequisites
+
+- The main UniXNU checkout next to this repository (`../UniXNU`).
+- Linux: `sudo scripts/linux/setup-toolchain.py /opt/unixnu-linux` once, from the
+  main UniXNU checkout. macOS with Xcode works too.
+- `dtc`, `python3`, `clang`, `llvm-objcopy`.
+- A Mu-Silicium checkout with `Binaries/phoenix` (SM7150 DXE set) at
+  `../uefi`; the preflight copies `uefi/Platforms/Samsung/a71Pkg` and
+  `uefi/Resources/Configs/a71.toml` into it.
+- A bootloader-unlocked SM-A715F.
+
+## Commands
+
+From the main UniXNU checkout:
+
+```sh
+./unixnu defconfig a71_defconfig -D ../UniXNU-a71
+./unixnu fetch -D ../UniXNU-a71
+./unixnu build kernel  -D ../UniXNU-a71
+./unixnu build package -D ../UniXNU-a71
+./unixnu build firmware --uefi ../uefi -D ../UniXNU-a71
+./unixnu build payload  --uefi ../uefi --unique-chip-id 0x0A71A71A71A71A71 -D ../UniXNU-a71
+./unixnu bootimg        --uefi ../uefi -D ../UniXNU-a71
+python3 scripts/porting-record.py check --device ../UniXNU-a71
+```
+
+`./unixnu release --no-deps --uefi ../uefi --unique-chip-id <hex> -D ../UniXNU-a71`
+does all of the above and writes `package.manifest.json`.
+
+Compile the hardware tree on its own:
+
+```sh
+dtc -I dts -O dtb -i socs/sm7150/dts -o /tmp/a71.dtb dts/a71.dts
+```
+
+## Firmware inputs
+
+The stock BL package is extracted, not stored here. Rebuild it with:
+
+```sh
+# BL_A715FXXUADWF1 member of the archive.org firmware zip (range 0..51658604)
+python3 - <<'EOF'
+import struct, zlib
+raw = open('BL_full.bin', 'rb').read()
+start = 30 + 81 + 20          # local header + name + extra
+out = zlib.decompressobj(-15).decompress(raw[start:start + 51658604])
+open('BL.tar', 'wb').write(out)
+EOF
+```
+
+`BL.tar` holds `abl.elf.lz4`, `xbl.elf.lz4`, `tz.mbn.lz4` and the rest of the
+bootloader. `xbl.elf` carries the memory map copied into `a71Pkg`.
+
+## Built artifacts
+
+| Artifact | Size | Note |
+| --- | --- | --- |
+| `SILICIUM_UEFI.fd` | 3 MiB | 76 DXE drivers, base `0x9FC00000` |
+| `kernel.macho` | 51 MB | arm64, `NOUNDEFS\|PIE` |
+| `payload.img` | 64 MiB | kernel + firmware + DarwinBoot |
+| `boot.img` | 68.5 MB | header v1, gzip shim+FD, appended DTB |
+
+## Known gaps
+
+- Not flashed and not booted. No serial capture exists, so nothing here is
+  hardware-verified.
+- `Binaries` are the SM7150 `phoenix` set; the Samsung charger/CCIC driver is
+  absent, so charging is unavailable in the firmware.
+- The first flashed image was rejected at hand-off: with no ARM64 Image header
+  Samsung ABL tried an AArch32 entry and reset (`SCM call to switch to 32-bit
+  mode failed, Status = (0x7)` in `/proc/last_kmsg`). `requires_kernel_header`
+  is now `true` and `bootimg.py` rewrites `image_size` to shim + FD.
+- No ACPI tables; `a71/AcpiTables.inf` is commented out of the DSC and FDF.
+- No UFS, display, GPU, USB or input driver for XNU yet.
+- The 8 GiB DRAM SKU is not described.
+- `socs/sm7150/configs/sm7150.config` is a placeholder.
+
+See [docs/hardware-baseline.md](docs/hardware-baseline.md) for the sourced values
+and [the porting guide](https://unixnu.com/porting/) for the process.

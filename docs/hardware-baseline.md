@@ -1,0 +1,97 @@
+# Galaxy A71 hardware baseline
+
+Measured and sourced values for `SM-A715F` (`a71`). Every value here has a
+source; values that are still guesses are marked **pending**.
+
+## Identity
+
+| Item | Value | Source |
+| --- | --- | --- |
+| Model | SM-A715F / SM-A715F/DS | `getprop ro.product.model` |
+| Codename | `a71` (`a71nsxx`) | `getprop ro.product.device` |
+| SoC | SM7150-AA, Snapdragon 730 | `ro.soc.model`, mainline `sm7150.dtsi` |
+| CPU | 6x Kryo 470 Silver 1.8 GHz + 2x Kryo 470 Gold 2.2 GHz | mainline `sm7150.dtsi`, `cpu6_opp14` disabled on `a715f` |
+| GPU | Adreno 618 | `BoardConfigCommon.mk` (`qcom-adreno618`) |
+| Firmware | A715FXXUADWF1 / A715FODMADWF1 (Android 13) | firmware package name |
+| Installed OS at capture | LineageOS 23.2, kernel 4.14.336 | `getprop`, `/proc/version` |
+
+## Memory map
+
+The stock bootloader publishes its map in `xbl.elf`. These descriptors are
+copied verbatim into `uefi/Platforms/Samsung/a71Pkg/Library/MemoryMapLib`.
+
+| Region | Address | Size |
+| --- | --- | --- |
+| Kernel reservation | `0x80000000` | `0x22B00000` |
+| AOP CMD DB | `0x85F20000` | `0x00020000` |
+| SMEM | `0x86000000` | `0x00200000` |
+| PIL Reserved | `0x8AB00000` | `0x0CB00000` |
+| DXE Heap | `0x97700000` | `0x04500000` |
+| Sched Heap | `0x9BC00000` | `0x00400000` |
+| Display Reserved | `0x9C000000` | `0x01800000` |
+| FV Region | `0x9F800000` | `0x00200000` |
+| ABOOT FV | `0x9FA00000` | `0x00200000` |
+| UEFI FD | `0x9FC00000` | `0x00300000` |
+| SEC Heap | `0x9FF00000` | `0x0008C000` |
+| CPU Vectors | `0x9FF8C000` | `0x00001000` |
+| MMU PageTables | `0x9FF8D000` | `0x00003000` |
+| UEFI Stack | `0x9FF90000` | `0x00040000` |
+| DBI Dump | `0x9FFD0000` | `0x00027000` |
+| Log Buffer | `0x9FFF7000` | `0x00008000` |
+| Info Blk | `0x9FFFF000` | `0x00001000` |
+
+DRAM starts at `0x80000000`. `dts/a71.dts` exports `0xA2B00000` upward to XNU
+and keeps the low range as disabled inventory.
+
+Reserved-memory nodes from the LineageOS boot DTB agree with this layout:
+`removed_region` `0x86200000`+`0x2D00000`, `qseecom_region` `0x9E400000`+
+`0x1400000`, `cdsp_sec_regions` `0x9F800000`+`0x1E00000`.
+
+**Pending:** 6 GiB is described. The 8 GiB SKU (`0x280000000` end) needs a
+measurement before its bank is added.
+
+## Peripherals
+
+| Block | Address | Interrupt | Notes |
+| --- | --- | --- | --- |
+| GIC-500 | `0x17A00000` (GICD), `0x17A60000` (GICR) | PPI 9 | `arm,gic-v3` |
+| Generic timer | system registers | PPI 13/14/11/10 | 19.2 MHz |
+| APSS shared / watchdog | `0x17C00000`, `0x17C10000` | SPI 0 | |
+| UFS host | `0x1D84000` (PHY `0x1D87000`) | SPI 265 | UFS 3.0, 1 lane |
+| Debug UART (`ttyHS8`) | `0x00A88000` | SPI 355 | GENI, `androidboot.sec_atd.tty=/dev/ttyHS8` |
+| USB3 DRD | `0x0A600000` | | `androidboot.usbcontroller=a600000.dwc3` |
+| MDSS | `0x0AE00000` | | 1080x2400 panel |
+| SMMU | `0x15000000` | | |
+
+## Display
+
+Panel `S6E3FA9_AMB667UM06_FHD`, 1080x2400, from
+`msm_drm.dsi_display0=ss_dsi_panel_S6E3FA9_AMB667UM06_FHD:` and
+`lcd_id=0xC14400`.
+
+## Power
+
+PM6150 + PM6150L PMICs, `s2mu106` fuel gauge and charger, `pca9468`
+direct charger. Battery and USB supplies were read live from
+`/sys/class/power_supply`.
+
+## Firmware inputs
+
+Stock `BL_A715FXXUADWF1` (64.6 MiB uncompressed, 51.7 MiB deflate member of the
+archive.org zip) yields `abl.elf`, `xbl.elf`, `tz.mbn`, `hyp.mbn`,
+`devcfg.mbn`, `aop.mbn` and the other BL members. `abl.elf` is the UEFI image; its
+single firmware volume holds PEIMs, so the DXE drivers for `Binaries/a71` are
+not extracted yet. `a71Pkg` currently uses the SM7150 `phoenix` binaries.
+
+The vendor firmware blobs for XNU (ADSP, CDSP, modem, GPU microcode, WLAN) live
+on the device under `/vendor/firmware_mnt/image`. `scripts/extract-files.py`
+is **pending**; until it exists `proprietary-files.txt` records the list.
+
+## Sources
+
+- `github.com/sm7150-mainline/linux`, branch `next`: `sm7150.dtsi`,
+  `sm7150-samsung-a715f.dts`
+- LineageOS `android_device_samsung_a71-common` `BoardConfigCommon.mk`
+- `A715FXXUADWF1` BL package: `xbl.elf` descriptor table, `abl.elf`
+- LineageOS `boot.img` for build 20261125: embedded DTB, reserved-memory
+- Live `getprop`, `/proc/version`, `/proc/cmdline`, `/sys` inventory
