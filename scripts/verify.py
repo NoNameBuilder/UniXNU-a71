@@ -37,7 +37,9 @@ def boot_segment(data: bytes) -> bytes:
 
 def parse_log(data: bytes) -> dict:
     seg = boot_segment(data)
-    text = seg.decode("latin1", "replace")
+    # Without the shim marker the payload never ran; the rest of the buffer is
+    # the bootloader's own log and must not be read as payload progress.
+    text = seg.decode("latin1", "replace") if SHIM in seg else ""
 
     drivers = DRIVER_RE.findall(text)
     stages = []
