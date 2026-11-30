@@ -78,6 +78,11 @@
   #
   ConfigurationMapLib|a71Pkg/Library/ConfigurationMapLib/ConfigurationMapLib.inf
 
+  #
+  # Debug output: append the EDK2 log to Samsung's sec_log (read /proc/last_kmsg).
+  #
+  SerialPortLib|a71Pkg/Library/SecLogSerialPortLib/SecLogSerialPortLib.inf
+
 [Components]
   #
   # ACPI Tables

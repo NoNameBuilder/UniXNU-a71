@@ -53,7 +53,8 @@
   INF Binaries/phoenix/QcomPkg/Drivers/I2CDxe/I2CDxe.inf
   INF Binaries/phoenix/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf
   INF Binaries/phoenix/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
-  INF Binaries/phoenix/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
+  # UFSDxe entry faults the Samsung TZ SMMU; UFS is not needed for the payload boot.
+  # INF Binaries/phoenix/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
   INF Binaries/phoenix/QcomPkg/Drivers/TLMMDxe/TLMMDxe.inf
   INF Binaries/phoenix/QcomPkg/Drivers/AW8624Dxe/AW8624Dxe.inf
 

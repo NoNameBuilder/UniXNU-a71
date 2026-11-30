@@ -110,7 +110,13 @@ bootloader. `xbl.elf` carries the memory map copied into `a71Pkg`.
   platform owns neither. Both are now 0, and the QTEE/TZApps removed_region
   (`0x86200000`, 45 MiB) is restated as reserved in the memory map. Firmware is
   rebuilt; untested.
-- No serial capture exists, so nothing here is hardware-verified.
+- No serial capture exists, so nothing here is hardware-verified. The EDK2
+  debug log goes to Samsung's sec_log buffer by default
+  (`Library/SecLogSerialPortLib`), so a reset leaves the last messages in
+  `/proc/last_kmsg`.
+- UFSDxe is disabled in `Include/DXE.inc`: its entry point is the first thing
+  that faults TZ's SMMU (`TZBSP_ERR_FATAL_SMMU_FAULT`, log stops at
+  "Loading driver ... UFSDxe"). UFS is not needed to boot the payload.
 - `Binaries` are the SM7150 `phoenix` set; the Samsung charger/CCIC driver is
   absent, so charging is unavailable in the firmware.
 - The first flashed image was rejected at hand-off: with no ARM64 Image header

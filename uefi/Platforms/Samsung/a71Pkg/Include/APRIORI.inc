@@ -32,7 +32,8 @@ APRIORI DXE {
   INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
 
   INF Binaries/phoenix/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
-  INF Binaries/phoenix/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
+  # UFSDxe entry faults the Samsung TZ SMMU; UFS is not needed for the payload boot.
+  # INF Binaries/phoenix/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
 
   INF FatPkg/EnhancedFatDxe/Fat.inf
 
