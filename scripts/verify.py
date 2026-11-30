@@ -447,6 +447,98 @@ def cmd_dts(args) -> int:
     return 0 if not fails else 1
 
 
+def dt_panel_node(path: Path, label: str) -> str:
+    text = path.read_text(errors="replace")
+    i = text.find(label + " {")
+    if i < 0:
+        raise SystemExit(f"{label} not in {path}")
+    start = text.find("{", i)
+    depth = 0
+    for k in range(start, len(text)):
+        if text[k] == "{":
+            depth += 1
+        elif text[k] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[i:k + 1]
+    raise SystemExit(f"unterminated {label}")
+
+
+def dsi_command(node: str, name: str) -> list[int] | None:
+    key = f"qcom,mdss-dsi-{name}-command = ["
+    j = node.find(key)
+    if j < 0:
+        return None
+    end = node.find("]", j)
+    return [int(b, 16) for b in re.findall(r"\b([0-9a-fA-F]{2})\b", node[j:end].split("[", 1)[1])]
+
+
+def dsi_to_xml(flat: list[int]) -> list[str]:
+    out, q = [], 0
+    while q + 7 <= len(flat):
+        # Qualcomm command header: type, last, vc, ack, wait(16 bit), length.
+        dtype, wait, length = flat[q], flat[q + 4], flat[q + 6]
+        payload = flat[q + 7:q + 7 + length]
+        q += 7 + length
+        if dtype == 0x05:
+            out += ["05", "%02X" % payload[0]]
+        elif dtype == 0x15:
+            out += ["15"] + ["%02X" % b for b in payload]
+        elif dtype in (0x29, 0x39):
+            out += ["39"] + ["%02X" % b for b in payload]
+        else:
+            out += ["%02X" % dtype] + ["%02X" % b for b in payload]
+        if wait:
+            out += ["FF", "%02X" % wait]
+    return out
+
+
+def cmd_panel(args) -> int:
+    dev = Path(__file__).resolve().parent.parent
+    xml_path = dev / "uefi/Platforms/Samsung/a71Pkg/RawFiles" / args.xml
+    xml_file = xml_path.read_text()
+    node = dt_panel_node(Path(args.dtb), args.node)
+    tags = set(re.findall(r"<([A-Za-z][\w]*)>", xml_file))
+    ref = Path(args.ref).read_text()
+    ref_tags = set(re.findall(r"<([A-Za-z][\w]*)>", ref))
+
+    fails = 0
+    # The driver walks the file like a table of named elements; a name the
+    # driver knows but this panel omits becomes a zeroed field, so the tag sets
+    # have to line up with a panel the driver already accepts.
+    if tags != ref_tags:
+        print(f"FAIL  elements differ from {Path(args.ref).name}: "
+              f"missing {sorted(ref_tags - tags)} extra {sorted(tags - ref_tags)}")
+        fails += 1
+    else:
+        print(f"ok    {len(tags)} elements match the reference panel")
+
+    for name, tag in (("on", "DSIInitSequence"), ("off", "DSITermSequence")):
+        flat = dsi_command(node, name)
+        if flat is None:
+            print(f"FAIL  {tag}: no {name}-command in the live node")
+            fails += 1
+            continue
+        want = dsi_to_xml(flat)
+        m = re.search(r"<%s>(.*?)</%s>" % (tag, tag), xml_file, re.S)
+        got = [b.upper() for b in re.findall(r"\b([0-9A-Fa-f]{2})\b", m.group(1))] if m else []
+        # The XML convention ends the init sequence with a settle delay and the
+        # display-on command; this panel's DT keeps display-on outside the
+        # on-command, so ignore exactly that tail.
+        if tag == "DSIInitSequence" and got[-4] == "FF" and got[-1] == "29":
+            got = got[:-4]
+        if want == got:
+            print(f"ok    {tag:16s} {len(want)} bytes from the live node")
+        else:
+            print(f"FAIL  {tag:16s} dt {len(want)} bytes != xml {len(got)}")
+            print("      dt  " + " ".join(want))
+            print("      xml " + " ".join(got))
+            fails += 1
+
+    print("verdict: " + ("ok" if not fails else f"{fails} mismatches"))
+    return 0 if not fails else 1
+
+
 def cmd_selftest(_args) -> int:
     sample = (
         SHIM + b" jump to the firmware volume\n"
@@ -480,6 +572,12 @@ def main() -> int:
     p.add_argument("--xbl", required=True, help="BL xbl.elf from the firmware package")
     p.add_argument("--dtb", help="live device tree, to confirm regions added after xbl")
     p.set_defaults(func=cmd_map)
+    p = sub.add_parser("panel", help="check a panel XML against the live device tree")
+    p.add_argument("--dtb", required=True, help="live dtb (or dtc-decompiled .dts)")
+    p.add_argument("--node", required=True, help="panel node label in the live tree")
+    p.add_argument("--xml", required=True, help="panel XML file name under RawFiles/")
+    p.add_argument("--ref", required=True, help="panel XML already accepted by DisplayDxe")
+    p.set_defaults(func=cmd_panel)
     p = sub.add_parser("selftest")
     p.set_defaults(func=cmd_selftest)
     args = ap.parse_args()

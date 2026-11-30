@@ -89,6 +89,11 @@ APRIORI DXE {
   INF Binaries/phoenix/QcomPkg/Drivers/RNGDxe/RngDxe.inf
   INF Binaries/phoenix/QcomPkg/Drivers/DDRInfoDxe/DDRInfoDxe.inf
 
+  # Publish the payload ramdisk before anything tries to mount it.
+  INF a71Pkg/Drivers/DecompressDxe/DecompressDxe.inf
+  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+  INF UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+
   INF EmbeddedPkg/SimpleTextInOutSerial/SimpleTextInOutSerial.inf
   INF MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
   INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf

@@ -120,7 +120,12 @@ nothing re-inits or refreshes the panel after the bootloader blanks it.
 A panel configuration taken from the live tree is prepared at
 `uefi/Platforms/Samsung/a71Pkg/RawFiles/Panel_ss_a71_S6E3FA9_fhd_cmd.xml` (same schema and quirks as
 `Panel_ss_ea_f10_fhd_cmd.xml`, values from the `ss_dsi_panel_S6E3FA9_AMB667UM06_FHD`
-node). It is **not wired in**. `DisplayDxe` is binary-only and picks a panel from
+node). The timings, TE positions, clock and both command sequences are the
+node's own bytes; `python3 scripts/verify.py panel --dtb <live dts> --node
+ss_dsi_panel_S6E3FA9_AMB667UM06_FHD --xml Panel_ss_a71_S6E3FA9_fhd_cmd.xml --ref
+<phoenix xml>` checks the 69-byte on-sequence, the 8-byte off-sequence and the
+element set against the reference panel, and passes. It is **not wired in**.
+`DisplayDxe` is binary-only and picks a panel from
 a baked table: the XML names are literals in `DisplayDxe.patched.efi`, the panel
 list is selected by `lcd id` read from the `LCD_ID_DET` GPIO
 (`get_Panel_Id: lcd id = %d`), and `0xC14400` does not appear in the binary, so a

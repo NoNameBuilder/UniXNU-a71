@@ -1,7 +1,12 @@
-<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<?xml version="1.0" encoding="utf-8"?>
 <PanelDescription>ss a71 S6E3FA9 AMB667UM06 Command Mode Panel (1080x2400 24bpp)</PanelDescription>
-<!-- Source: ss_dsi_panel_S6E3FA9_AMB667UM06_FHD node in live.dts, decompiled /sys/firmware/fdt. All timings and command bytes below are taken from that node. -->
-<Group id=\"Active Timing\">
+<!-- Source: the ss_dsi_panel_S6E3FA9_AMB667UM06_FHD node of the live bootloader
+     device tree (/home/signalss/a71/artifacts/android/hw/live.dts). Timings,
+     clock, TE positions and both command sequences are the node's values.
+     The node has no display-on command (Linux sends it from
+     samsung,display_on_tx_cmds_revA), so the sequence ends with the same
+     "FF 78 / 05 29" that the phoenix cmd-mode panel XML uses. -->
+<Group id="Active Timing">
  <HorizontalActive>1080</HorizontalActive>
  <HorizontalFrontPorch>120</HorizontalFrontPorch>
  <HorizontalBackPorch>122</HorizontalBackPorch>
@@ -51,19 +56,20 @@
  05 11
  FF 0A
  39 F0 5A 5A
- 15 35 00
+ 39 35 00
  39 F0 A5 A5
  39 2A 00 00 04 37
  39 2B 00 00 09 5F
  39 F0 5A 5A
  39 FC 5A 5A
- 15 E5 13
+ 39 E5 13
  39 ED 00 4C
  39 F0 A5 A5
  39 FC A5 A5
  39 F0 5A 5A
  39 B9 00 80 E8 09 00 00 00 11 03
  39 F0 A5 A5
+ FF 78
  05 29
 </DSIInitSequence>
 <DSITermSequence>
@@ -72,8 +78,8 @@
  05 10
  FF 78
 </DSITermSequence>
-<Group id='Backlight Configuration'>
+<Group id="Backlight Configuration">
  <BacklightType>3</BacklightType>
  <BacklightPmicControlType>2</BacklightPmicControlType>
- <DisplayResetInfo>0 10000 10000 10000 0</DisplayResetInfo>
-/Group>
+ <DisplayResetInfo>0 1000 1000 10000 0</DisplayResetInfo>
+</Group>
