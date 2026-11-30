@@ -20,6 +20,15 @@ gMemoryDescriptor[] = {
 
   // DDR Regions
   {"SEC DEBUG/LOG", 0xA1400000, 0x00800000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+  // The bootloader keeps kernel, device tree and initrd at the top of its own
+  // "Kernel" reservation (0x80000000+0x22B00000) and passes the tree in x0.
+  // MemoryInitPei maps only what is listed, so without these two the first
+  // read of the tree is a translation fault. The live tree puts initrd-end at
+  // 0xA2AFE40A, i.e. top-aligned: 0xA0000000..0xA2B00000 is the whole window
+  // above UEFI. Nothing else claims it; it stays Reserved so DXE never
+  // allocates over the bootloader's buffers.
+  {"Kernel High", 0xA0000000, 0x01400000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+  {"Kernel Top", 0xA1C01000, 0x00EFF000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
   {"AOP CMD DB", 0x85F20000, 0x00020000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"SMEM", 0x86000000, 0x00200000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"Removed Region (QTEE/TZApps)", 0x86200000, 0x02D00000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
