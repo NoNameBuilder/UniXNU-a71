@@ -55,6 +55,17 @@ descriptor in `MemoryMapLib` against the `xbl.elf` table and the live FDT: it
 must match the 64 non-Kernel XBL entries exactly, and regions added afterwards
 (`SEC DEBUG/LOG`, `Removed Region`) must match the bootloader's device tree.
 
+The `Kernel` reservation is dropped by the table above and re-added in the two
+places UEFI has to read from. `MemoryInitPei` maps only the descriptors, so an
+unlisted address has no page table entry and the first access aborts. The
+bootloader top-aligns what it loads into that reservation: the live tree's
+`/chosen` has `linux,initrd-end = 0xA2AFE40A` for a `0x14B08A`-byte ramdisk, so
+the device tree and the packed ramdisk sit against `0xA2B00000`. `Kernel High`
+(`0xA0000000`+`0x1400000`) and `Kernel Top` (`0xA1C01000`+`0xEFF000`) cover
+that tail as `Reserv`, stopping exactly at `sec_debug_region` and
+`sec_debug_autocomment`. This is the only deviation from the verbatim table,
+and its source is the live device tree listed above.
+
 **Pending:** 6 GiB is described. The 8 GiB SKU (`0x280000000` end) needs a
 measurement before its bank is added.
 
@@ -120,6 +131,12 @@ only disabled one. The flashed image predates this change.
 exposes the legacy three-argument `UefiDecompress (Source, Destination,
 Scratch)` — it reads the uncompressed size from the Tiano header, so the EFI
 protocol's size arguments are dropped.
+
+The next image is the first one that can reach either outcome, so the log is
+expected to say one of: `UNIXNURAMDISK: device tree at 0x...` (the handoff and
+the mapping work), `no entry argument HOB` / `not a device tree` (the
+bootloader's `x0` is not what SEC assumed), or `no initrd in /chosen` (the tree
+is right but ABL did not patch the initrd pair into the copy SEC received).
 
 ## Display
 
