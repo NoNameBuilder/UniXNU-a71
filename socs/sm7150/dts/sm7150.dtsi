@@ -119,10 +119,12 @@
         };
 
         // Samsung AP debug UART (ttyHS8). Kept as inventory; UEFI owns the port.
+        // Interrupt flags are 0, as in the bootloader tree; GIC treats an
+        // unspecified type as level-high.
         uart8: serial@a88000 {
             compatible = "qcom,geni-debug-uart";
             reg = <0x0 0x00a88000 0x0 0x4000>;
-            interrupts = <0 355 4>;
+            interrupts = <0 355 0>;
             status = "okay";
         };
 
@@ -130,7 +132,7 @@
         ufs_mem_hc: ufshc@1d84000 {
             compatible = "qcom,sm7150-ufshc", "qcom,ufshc", "jedec,ufs-2.0";
             reg = <0x0 0x01d84000 0x0 0x3000>;
-            interrupts = <0 265 4>;
+            interrupts = <0 265 0>;
             status = "disabled";
         };
     };

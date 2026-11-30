@@ -89,12 +89,14 @@ scripts/boot-test.sh cycle     # flash, wait for recovery, analyze
 python3 scripts/verify.py log  <last_kmsg>
 python3 scripts/verify.py fw   --uefi ../uefi
 python3 scripts/verify.py map  --xbl xbl.elf --dtb live.dtb
+python3 scripts/verify.py dts  --dtb live.dtb
 ```
 
 `log` reports the stages the payload reached and the driver that stopped it.
 `fw` checks every entry of `Include/DXE.inc` against the built firmware volume.
 `map` checks every `MemoryMapLib` descriptor against the `xbl.elf` table and
-the live FDT. The device tree on a booted phone is ground truth for the
+the live FDT. `dts` compiles `dts/a71.dts` and checks every peripheral it
+declares (reg and interrupts) against the same live tree. The device tree on a booted phone is ground truth for the
 regions the bootloader adds after `xbl.elf`:
 
 ```sh

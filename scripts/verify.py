@@ -332,6 +332,121 @@ def cmd_map(args) -> int:
     return 0 if not fails else 1
 
 
+def parse_dts_nodes(path: Path) -> dict[str, dict[str, list[int]]]:
+    """unit-address -> {property: [ints]} for a dtc-decompiled DTS."""
+    text = path.read_text(errors="replace")
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"//[^\n]*", "", text)
+
+    nodes: dict[str, dict[str, list[int]]] = {}
+    stack: list[str] = []
+    name, prop, acc = None, None, ""
+
+    def flush() -> None:
+        nonlocal name, prop, acc
+        if prop and name is not None and acc.strip():
+            nodes.setdefault(name, {})[prop] = [int(x, 16) for x in re.findall(r"0x[0-9a-fA-F]+", acc)]
+        prop, acc = None, ""
+
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("}") and ";" in s:
+            flush()
+            if stack:
+                stack.pop()
+            continue
+        if prop is not None:
+            acc += " " + s
+            if ";" in s:
+                flush()
+            continue
+        m = re.match(r"(?:[\w,.\-]+:\s*)?([\w,.\-]+)@(?:0x)?([0-9a-fA-F]+)\s*\{", s)
+        if m:
+            flush()
+            key = m.group(2).lower().lstrip("0") or "0"
+            # Each node gets its own dict entry so nested nodes do not clash.
+            nodes[key] = {}
+            stack.append(key)
+            name = key
+            continue
+        m = re.match(r"([\w,.\-]+)\s*=\s*(.*)", s)
+        if m and ";" in m.group(2):
+            if name is not None:
+                nodes[name][m.group(1)] = [int(x, 16) for x in re.findall(r"0x[0-9a-fA-F]+", m.group(2))]
+            continue
+        if m:
+            prop, acc = m.group(1), m.group(2)
+    return nodes
+
+
+def reg_pairs(flat: list[int]) -> list[tuple[int, int]]:
+    """base/size pairs, inferring 1 or 2 cells from the leading zeros.
+
+    Our tree describes reg with 2 address cells, the bootloader tree uses 1.
+    """
+    ac = 2 if len(flat) >= 4 and flat[0] == 0 and flat[2] == 0 else 1
+    sc = ac
+    step = ac + sc
+    out = []
+    for i in range(0, len(flat) - step + 1, step):
+        base = 0
+        for c in flat[i:i + ac]:
+            base = (base << 32) | c
+        size = 0
+        for c in flat[i + ac:i + step]:
+            size = (size << 32) | c
+        out.append((base, size))
+    return out
+
+
+def cmd_dts(args) -> int:
+    dev = Path(__file__).resolve().parent.parent
+    import subprocess
+    out = dev / "tmp/own.dts"
+    out.parent.mkdir(exist_ok=True)
+    subprocess.run(["dtc", "-I", "dts", "-O", "dts", "-i", str(dev / "socs/sm7150/dts"),
+                    "-o", str(out), str(dev / "dts/a71.dts")], check=True, stderr=subprocess.DEVNULL)
+    own = parse_dts_nodes(out)
+    live = parse_dts_nodes(Path(args.dtb))
+
+    skip = {"0", "100", "200", "300", "400", "500", "600", "700", "80000000", "a2b00000"}
+    fails = 0
+    for key, props in sorted(own.items()):
+        if key in skip:
+            continue
+        label = next((f"{k}@{key}" for k in props), key)
+        row = live.get(key)
+        if row is None:
+            print(f"FAIL  @{key:12s} not in the live device tree")
+            fails += 1
+            continue
+        for prop in ("reg", "interrupts"):
+            mine = props.get(prop)
+            if not mine:
+                continue
+            theirs = row.get(prop, [])
+            if prop == "reg":
+                # Our tree and the bootloader's describe reg with different
+                # #address-cells/#size-cells, so compare base/size pairs.
+                mine = reg_pairs(mine)
+                theirs = reg_pairs(theirs)
+                ok = all(p in theirs for p in mine)
+            else:
+                n = len(mine)
+                ok = any(theirs[i:i + n] == mine for i in range(max(1, len(theirs) - n + 1)))
+            if not ok:
+                fmt = (lambda v: [f"{b:#x}+{z:#x}" for b, z in v]) if prop == "reg" else (lambda v: list(map(hex, v)))
+                print(f"FAIL  @{key:12s} {prop} {fmt(mine)} != live {fmt(theirs)}")
+                fails += 1
+                break
+        else:
+            clash = ", ".join(p for p in ("reg", "interrupts") if props.get(p))
+            print(f"ok    @{key:12s} {clash} matches live")
+    print(f"checked {len(own)} own nodes, {len(live)} live units")
+    print("verdict: " + ("ok" if not fails else f"{fails} mismatches"))
+    return 0 if not fails else 1
+
+
 def cmd_selftest(_args) -> int:
     sample = (
         SHIM + b" jump to the firmware volume\n"
@@ -358,6 +473,9 @@ def main() -> int:
     p = sub.add_parser("fw", help="check the firmware volume against DXE.inc")
     p.add_argument("--uefi", default=str(Path.home() / "a71/uefi"))
     p.set_defaults(func=cmd_fw)
+    p = sub.add_parser("dts", help="check the board device tree against the live one")
+    p.add_argument("--dtb", required=True, help="live dtb (or dtc-decompiled .dts)")
+    p.set_defaults(func=cmd_dts)
     p = sub.add_parser("map", help="check MemoryMapLib against the xbl.elf descriptor table")
     p.add_argument("--xbl", required=True, help="BL xbl.elf from the firmware package")
     p.add_argument("--dtb", help="live device tree, to confirm regions added after xbl")
