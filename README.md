@@ -103,8 +103,11 @@ bootloader. `xbl.elf` carries the memory map copied into `a71Pkg`.
 
 ## Known gaps
 
-- Not flashed and not booted. No serial capture exists, so nothing here is
-  hardware-verified.
+- Not booted. One image was flashed: ABL hand-off works, then the SoC resets
+  with `TZBSP_ERR_FATAL_SMMU_FAULT`. The phoenix platform reprograms the UFS
+  SMMU (`EnableUfsIOC`, `UfsSmmuConfigForOtherBootDev`), which the Samsung a52q
+  platform does not; both are now 0 and the firmware is rebuilt, untested.
+- No serial capture exists, so nothing here is hardware-verified.
 - `Binaries` are the SM7150 `phoenix` set; the Samsung charger/CCIC driver is
   absent, so charging is unavailable in the firmware.
 - The first flashed image was rejected at hand-off: with no ARM64 Image header

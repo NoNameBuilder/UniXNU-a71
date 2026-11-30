@@ -24,8 +24,10 @@ gConfigurationDescriptor[] = {
   {"Sdc1GpioConfigOff", 0xA00},
   {"Sdc2GpioConfigOff", 0xA00},
   {"EnableSDHCSwitch", 0x1},
-  {"EnableUfsIOC", 1},
-  {"UfsSmmuConfigForOtherBootDev", 1},
+  // Samsung TZ owns the UFS SMMU contexts; reprogramming them faults and resets
+  // (Mu-Silicium PR #2001). The Samsung a52q platform has neither key.
+  {"EnableUfsIOC", 0},
+  {"UfsSmmuConfigForOtherBootDev", 0},
   {"SecurityFlag", 0xC4},
   {"TzAppsRegnAddr", 0x86D00000},
   {"TzAppsRegnSize", 0x02200000},
