@@ -125,14 +125,30 @@ node's own bytes; `python3 scripts/verify.py panel --dtb <live dts> --node
 ss_dsi_panel_S6E3FA9_AMB667UM06_FHD --xml Panel_ss_a71_S6E3FA9_fhd_cmd.xml --ref
 <phoenix xml>` checks the 69-byte on-sequence, the 8-byte off-sequence and the
 element set against the reference panel, and passes. It is **not wired in**.
-`DisplayDxe` is binary-only and picks a panel from
-a baked table: the XML names are literals in `DisplayDxe.patched.efi`, the panel
-list is selected by `lcd id` read from the `LCD_ID_DET` GPIO
-(`get_Panel_Id: lcd id = %d`), and `0xC14400` does not appear in the binary, so a
-new filename is never opened. Using it needs either a patched table entry
-(id `0xC14400` -> this XML) or replacing an existing slot's bytes while keeping
-its name; both are binary edits of a prebuilt driver and are not done yet.
-Until then the screen stays dark and `sec_log` is the only output.
+
+`DisplayDxe` needs no binary patch after all. It does not open the panel XML by
+name: it parses `/chosen/bootargs` from the incoming device tree, matches the
+`msm_drm.dsi_display0=` value against a baked list of names, and loads the
+matching `FILE FREEFORM` from the firmware volume (`SECTION UI` = XML name).
+Evidence in `DisplayDxe.patched.efi`: the literals `msm_drm.dsi_display0=`
+(0x323b2), `bootargs` (0x328b5), `Display: Could not get bootargs from device
+tree` (0x328be), `DisplayUtils: Panel override command: <%a>` (0x32a90), the
+suffix tokens `:cfg :skip :cs0 :cs1 :disable :swap :pll0 :pll1 #override:
+#sim*` (0x32abc-0x32b38), and the twenty panel names at 0x357b0-0x35a57.
+
+So the small change is: name our file after a name the table already has
+(`Panel_ss_ea_f10_fhd_cmd.xml` is one) and put this panel's bytes in it, then
+pass `msm_drm.dsi_display0=` for that name in `/chosen/bootargs`. The GPIO
+`lcd id` read (`get_Panel_Id: lcd id = %d`, `0xC14400`, still absent from the
+binary) is what an override is for; whether the override path skips the GPIO
+read unconditionally has not been proven, so it stays unverified until a boot
+can show the panel coming up.
+
+Two prerequisites keep this off for now, and both are DT handoff work rather
+than display work: the driver logs `DisplayDxe: DT info is null pointer` when
+it has no device tree, and it edits `/chosen/bootargs` and
+`/reserved-memory/splash_region` in that tree. Until a payload receives the
+device tree, the screen stays dark and `sec_log` is the only output.
 
 ## Power
 
