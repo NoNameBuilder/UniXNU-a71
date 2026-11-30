@@ -4,7 +4,28 @@ Samsung Galaxy A71 (SM-A715F, SM7150-AA Snapdragon 730) port of
 [UniXNU](https://github.com/UniXNU/UniXNU) for iPadOS 17.7.11 (21H461).
 
 Status: **builds end to end on Linux**. The UEFI platform, XNU kernel, payload
-and boot image all build; nothing has been flashed or booted yet.
+and boot image all build. One image has been flashed: it does not boot yet (see
+[Known gaps](#known-gaps)).
+
+> [!WARNING]
+> **Vibecoded.** This port was produced almost entirely by AI agents, with a
+> human supervising and testing on one phone. Treat every file as unreviewed
+> work in progress.
+>
+> **No warranty, no responsibility.** Flashing anything here can brick, wipe or
+> damage your device, and can void your warranty. That includes phones,
+> computers and anything else you connect. The authors take no responsibility
+> for any damage, data loss or legal trouble. Back up your boot partition and
+> know how to restore it before you flash.
+
+## Why iPadOS and not iOS
+
+XNU is Apple's kernel, so a port needs one of Apple's arm64 kernels. This
+Snapdragon 730 has no pointer authentication, which leaves the plain arm64
+profile: iOS 16 or iPadOS 17, the last arm64 releases. The upstream profile
+shipped for arm64 here is `ipados-17.7.11-21H461`; there is no iOS 16 profile in
+this checkout, so that is the kernel the port builds. iOS and iPadOS 27 are
+arm64e only and need PAC hardware.
 
 ## What is here
 
