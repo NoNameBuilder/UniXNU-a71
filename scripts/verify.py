@@ -12,6 +12,7 @@ into pass/fail results so a boot attempt can be judged without guessing.
 """
 
 import argparse
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -209,20 +210,33 @@ def cmd_fw(args) -> int:
         rel = m.group(1).strip()
         cfg = pkg / rel.split("a71Pkg/", 1)[1] if rel.startswith("a71Pkg/") else uefi / rel
         body = cfg.read_text() if cfg.is_file() else ""
-        auto = re.search(r"^\[AUTO\]\s*(.*?)(?=^\[|\Z)",
-                         re.sub(r"^#.*$", "", body, flags=re.M), flags=re.M | re.S)
-        loaded = [l.strip() for l in (auto.group(1) if auto else "").splitlines() if l.strip()]
-        if "ABL" not in body:
-            print("FAIL uefipil.cfg is missing")
-            missing.append(rel)
-        elif "ABL" in loaded:
-            print("FAIL uefipil.cfg still auto-loads ABL")
-            missing.append("uefipil auto-load ABL")
+        hdr = re.sub(r"^#.*$", "", body, flags=re.M)
+        sections = set(re.findall(r"^\[(\w+)\]", hdr, re.M))
+
+        def listed(name: str) -> list[str]:
+            blk = re.search(r"^\[%s\]\s*(.*?)(?=^\[|\Z)" % name, hdr, flags=re.M | re.S)
+            return [l.strip() for l in (blk.group(1) if blk else "").splitlines() if l.strip() and not l.strip().startswith(";")]
+
+        auto, retail = listed("AUTO"), listed("RETAIL")
+        # A name in either load list is looked up in the image sections; a name
+        # without a section aborts in pil_config.c (attempt 8: "Failed to get
+        # cfg for abl"), so both lists have to be a subset of the sections.
+        dangling = [n for n in auto + retail if n not in sections]
+        if not cfg.is_file():
+            print(f"FAIL uefipil.cfg not found at {cfg}")
+            missing.append("uefipil.cfg")
+        elif dangling:
+            print(f"FAIL uefipil.cfg lists {', '.join(dangling)} with no image section")
+            missing.append("uefipil dangling name")
+        elif "ABL" in auto or "ABL" in retail:
+            print("FAIL uefipil.cfg still loads ABL")
+            missing.append("uefipil load ABL")
         elif body.encode() not in blob:
             print("FAIL uefipil.cfg in the FV is not the device copy")
             missing.append("uefipil device copy")
         else:
-            print(f"pil cfg: [AUTO] loads {len(loaded)} image(s), device copy embedded")
+            print(f"pil cfg: [AUTO] {len(auto)}, [RETAIL] {len(retail)} image(s), "
+                  f"{len(sections)} sections, device copy embedded")
 
     print(f"listed: {len(want)}, disabled: {len(banned)}")
     print(f"FD: {fd.stat().st_size} bytes")
@@ -557,6 +571,62 @@ def cmd_panel(args) -> int:
     return 0 if not fails else 1
 
 
+def cmd_bootimg(args) -> int:
+    import struct
+    import zlib
+
+    img = Path(args.image)
+    fd = Path(args.fd)
+    blob = img.read_bytes()
+    fails = 0
+
+    def check(ok: bool, what: str, detail: str = "") -> None:
+        nonlocal fails
+        fails += 0 if ok else 1
+        print(f"{'ok  ' if ok else 'FAIL'}  {what}{(' — ' + detail) if detail else ''}")
+
+    magic, ks, _kaddr, rs, _raddr, ss, _saddr, _tags, page = struct.unpack("<8s8I", blob[:40])
+    check(magic == b"ANDROID!" and page == 4096, "boot header",
+          f"{magic.decode(errors='replace')} page {page} kernel {ks} ramdisk {rs} second {ss}")
+
+    # kernel: gzip(shim + firmware volume) with the device tree appended
+    koff = page
+    z = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    inner = z.decompress(blob[koff:koff + ks])
+    tree = z.unused_data
+    built = fd.read_bytes()
+    at = inner.find(built)
+    check(len(inner) - len(built) == 272 and at == 272,
+          "shim + firmware", f"inner {len(inner)} bytes, fd at {at}")
+    check(at >= 0 and inner[at:at + len(built)] == built, "embedded firmware volume",
+          hashlib.sha256(built).hexdigest()[:16])
+    check(tree[:4] == b"\xd0\r\xfe\xed" and struct.unpack(">I", tree[4:8])[0] == len(tree),
+          "appended device tree", f"{len(tree)} bytes")
+
+    # ramdisk: UNXNFAT1 header, then count x (absolute offset, compressed length)
+    roff = koff + ((ks + page - 1) // page) * page
+    ram = blob[roff:roff + rs]
+    check(ram[:8] == b"UNXNFAT1", "ramdisk magic", f"{rs} bytes")
+    if ram[:8] == b"UNXNFAT1":
+        logical, chunk, count = struct.unpack("<QII", ram[8:24])
+        check(chunk == 1024 * 1024 and logical % 4096 == 0
+              and count == (logical + chunk - 1) // chunk,
+              "ramdisk geometry", f"logical {logical:#x} chunk {chunk} chunks {count}")
+        table = struct.unpack(f"<{count * 2}I", ram[24:24 + count * 8])
+        end, cursor, bad = 24 + count * 8, 24 + count * 8, 0
+        for i in range(count):
+            off, clen = table[2 * i], table[2 * i + 1]
+            if off < cursor or clen == 0 or off + clen > rs:
+                bad += 1
+            cursor = off + clen
+            end = max(end, cursor)
+        check(bad == 0, "chunk table", f"{count} entries, {end} of {rs} bytes used")
+
+    print(f"image {img.name} {len(blob)} bytes")
+    print("verdict: " + ("ok" if not fails else f"{fails} mismatches"))
+    return 0 if not fails else 1
+
+
 def cmd_selftest(_args) -> int:
     sample = (
         SHIM + b" jump to the firmware volume\n"
@@ -598,6 +668,10 @@ def main() -> int:
     p.add_argument("--xml", required=True, help="panel XML file name under RawFiles/")
     p.add_argument("--ref", required=True, help="panel XML already accepted by DisplayDxe")
     p.set_defaults(func=cmd_panel)
+    p = sub.add_parser("bootimg", help="check a packed boot image against the built firmware")
+    p.add_argument("--image", required=True)
+    p.add_argument("--fd", required=True, help="SILICIUM_UEFI.fd that should be inside the kernel")
+    p.set_defaults(func=cmd_bootimg)
     p = sub.add_parser("selftest")
     p.set_defaults(func=cmd_selftest)
     args = ap.parse_args()

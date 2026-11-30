@@ -28,6 +28,8 @@ build() {
   log "== boot image"
   (cd "$unixnu" && ./unixnu bootimg --uefi "$uefi" -D "$here")
   img=$(ls -1 "$unixnu"/out/a71/*/a71/boot/boot.img | tail -1)
+  fd=$(ls -1 "$uefi"/Build/a71Pkg/*/FV/SILICIUM_UEFI.fd | tail -1)
+  python3 "$here/scripts/verify.py" bootimg --image "$img" --fd "$fd"
   log "== image: $img ($(stat -c %s "$img") bytes)"
   sha256sum "$img"
 }
@@ -47,8 +49,12 @@ flash() {
   adb shell "rm -f $tmp_img"
 
   local readback local_md5
-  readback=$(adb shell "dd if=$boot_part bs=1M count=$((size / 1048576 + 1)) 2>/dev/null | md5sum" | cut -d' ' -f1)
-  local_md5=$(head -c "$size" "$img" | md5sum | cut -d' ' -f1)
+  # Read whole 4 KiB blocks off the partition, then cut to the image length
+  # locally: the partition is 64 MiB and the image is shorter, so hashing the
+  # raw partition would never match.
+  readback=$(adb exec-out "dd if=$boot_part bs=4096 count=$(( (size + 4095) / 4096 )) 2>/dev/null" \
+             | head -c "$size" | md5sum | cut -d' ' -f1)
+  local_md5=$(md5sum "$img" | cut -d' ' -f1)
   [ "$readback" = "$local_md5" ] || die "readback $readback != image $local_md5"
   log "== flashed: $readback"
 

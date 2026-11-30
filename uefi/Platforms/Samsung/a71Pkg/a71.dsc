@@ -36,6 +36,13 @@
 
 [PcdsFixedAtBuild]
   #
+  # Print INFO as well as errors. The loader stack explains itself at INFO
+  # (UniXNULog) and sec_log is the only channel before the kernel starts, so a
+  # silent failure there is indistinguishable from a missing driver.
+  #
+  gEfiMdePkgTokenSpaceGuid.PcdDebugPrintErrorLevel|0x80000040
+
+  #
   # DDR Memory
   #
   gArmTokenSpaceGuid.PcdSystemMemoryBase|0x80000000
