@@ -82,6 +82,26 @@ the apps SMMU. A UEFI driver that programs a domain for them changes state the
 Samsung TZ owns and the SoC resets with `TZBSP_ERR_FATAL_SMMU_FAULT`; the
 phoenix `UFSDxe` does exactly that, so it stays out of the FV.
 
+## Boot progress
+
+Measured with `scripts/verify.py log` on `/proc/last_kmsg` after each flash:
+
+| Attempt | Stops at | Evidence |
+| --- | --- | --- |
+| 5 | `UFSDxe.e` | 28 drivers loaded, reset `TZBSP_ERR_FATAL_SMMU_FAULT` |
+| 6 | `MemoryInitPei` | `"Removed Region (QTEE/TZApps)" ... and "PIL Reserved" Overla` |
+| 7 | `PILDxe` | 2 MiB log: DxeCore up, drivers ran, `pil-abl Failed to read from partition`, `Auto processing of uefipil.cfg failed. Calling target pan` |
+
+There is no `abl` partition on this phone; the phoenix `uefipil.cfg` auto-loads
+ABL, so `PILDxe` panics. `a71Pkg/RawFiles/uefipil.cfg` keeps ABL in the
+allowlist (so list initialisation cannot fail) but drops it from `[AUTO]`, and
+`RAW.inc` embeds that copy. `verify.py fw` fails the build if the phoenix
+default comes back.
+
+Other lines from attempt 7 that are not fatal:
+`UsbConfigLibOpenProtocols: gPmicNpaClientSS2 cannot be created`,
+`[AW8624Dxe] fwload - ERR - fail!`.
+
 ## Display
 
 Panel `S6E3FA9_AMB667UM06_FHD`, 1080x2400, from

@@ -64,6 +64,13 @@ def parse_log(data: bytes) -> dict:
     else:
         reset_reason = reset.group(1)
     tail = text[-4000:]
+    # A driver that panics prints its own reason just above "Calling target
+    # pan"; that line names the real fault, not the driver loader.
+    panic = None
+    m = re.search(r"Calling target pan", text)
+    if m:
+        before = [l.strip() for l in text[:m.start()].splitlines() if l.strip()]
+        panic = before[-1] if before else "panicked"
     return {
         "stages": stages,
         "drivers": drivers,
@@ -71,6 +78,7 @@ def parse_log(data: bytes) -> dict:
         "reset_reason": reset_reason,
         "boot_services_exited": ebs is not None,
         "kernel_seen": kernel is not None,
+        "panic": panic,
         "tail": tail,
     }
 
@@ -80,6 +88,8 @@ def verdict(r: dict) -> tuple[str, int]:
         return "BL did not reach the shim", 3
     if "dxe" not in r["stages"]:
         return "DXE core did not load", 4
+    if r.get("panic"):
+        return f"panic before boot services exit: {r['panic']}", 2
     if not r["boot_services_exited"]:
         who = r["last_driver"] or "unknown"
         why = r["reset_reason"] or "no reset reason"
@@ -169,6 +179,33 @@ def cmd_fw(args) -> int:
         print(f"FAIL missing from FV: {n}")
     for n in stale:
         print(f"FAIL disabled but still in FV: {n}")
+
+    # PILDxe reads uefipil.cfg from the volume and panics on the phoenix
+    # default that auto-loads ABL, a partition this phone does not have.
+    raw = (pkg / "Include/RAW.inc").read_text()
+    m = re.search(r'SECTION UI = "uefipil\.cfg"\s*SECTION RAW = (\S+)', raw)
+    if m is None:
+        print("FAIL RAW.inc does not carry uefipil.cfg")
+        missing.append("uefipil.cfg")
+    else:
+        rel = m.group(1).strip()
+        cfg = pkg / rel.split("a71Pkg/", 1)[1] if rel.startswith("a71Pkg/") else uefi / rel
+        body = cfg.read_text() if cfg.is_file() else ""
+        auto = re.search(r"^\[AUTO\]\s*(.*?)(?=^\[|\Z)",
+                         re.sub(r"^#.*$", "", body, flags=re.M), flags=re.M | re.S)
+        loaded = [l.strip() for l in (auto.group(1) if auto else "").splitlines() if l.strip()]
+        if "ABL" not in body:
+            print("FAIL uefipil.cfg is missing")
+            missing.append(rel)
+        elif "ABL" in loaded:
+            print("FAIL uefipil.cfg still auto-loads ABL")
+            missing.append("uefipil auto-load ABL")
+        elif body.encode() not in blob:
+            print("FAIL uefipil.cfg in the FV is not the device copy")
+            missing.append("uefipil device copy")
+        else:
+            print(f"pil cfg: [AUTO] loads {len(loaded)} image(s), device copy embedded")
+
     print(f"listed: {len(want)}, disabled: {len(banned)}")
     print(f"FD: {fd.stat().st_size} bytes")
     print("verdict: " + ("ok" if not missing and not stale else "mismatch"))
