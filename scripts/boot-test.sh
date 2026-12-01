@@ -25,6 +25,9 @@ build() {
   log "== firmware"
   (cd "$unixnu" && ./unixnu build firmware --uefi "$uefi" -D "$here")
   python3 "$here/scripts/verify.py" fw --uefi "$uefi"
+  python3 "$here/scripts/verify.py" fd \
+    --fd "$(ls -1 "$uefi"/Build/a71Pkg/*/FV/SILICIUM_UEFI.fd | tail -1)" \
+    --fv "$(ls -1 "$uefi"/Build/a71Pkg/*/FV/FVMAIN.Fv | tail -1)"
   log "== boot image"
   (cd "$unixnu" && ./unixnu bootimg --uefi "$uefi" -D "$here")
   img=$(ls -1 "$unixnu"/out/a71/*/a71/boot/boot.img | tail -1)

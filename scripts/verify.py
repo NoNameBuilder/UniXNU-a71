@@ -627,6 +627,84 @@ def cmd_bootimg(args) -> int:
     return 0 if not fails else 1
 
 
+def find_fv(blob: bytes) -> bytes | None:
+    """Return the LZMA firmware volume inside an FD, or None.
+
+    The LZMA_CUSTOM_DECOMPRESS GUID appears more than once (FV header table and
+    section header), so only a GUID-defined section with a sane size and a
+    payload that decompresses counts.
+    """
+    import lzma
+
+    guid = guid_bytes("EE4E5898-3914-4259-9D6E-DC7BD79403CF")
+    at = 0
+    while True:
+        at = blob.find(guid, at)
+        if at < 0:
+            return None
+        p = at - 4
+        if p >= 0:
+            size = int.from_bytes(blob[p:p + 3], "little")
+            if blob[p + 3] == 0x02 and 20 < size <= len(blob) - p:
+                doff = int.from_bytes(blob[at + 16:at + 18], "little")
+                if 20 <= doff < size:
+                    try:
+                        return lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(
+                            blob[p + doff:p + size])
+                    except lzma.LZMAError:
+                        pass
+        at += 1
+
+
+def cmd_fd(args) -> int:
+    """Check the firmware device file that is actually written to boot.img.
+
+    cmd_fw reads FVMAIN.Fv, which proves nothing about what got packed: two
+    attempts shipped a stale FV because the FD was not rebuilt. Unpack the
+    LZMA section the FD really contains and compare it with the just-built
+    volume, then assert the handoff and loader pieces are inside it.
+    """
+    fd_path = Path(args.fd)
+    fv_path = Path(args.fv)
+    blob = fd_path.read_bytes()
+    built = fv_path.read_bytes()
+    fails = 0
+
+    def check(ok: bool, what: str, detail: str = "") -> None:
+        nonlocal fails
+        fails += 0 if ok else 1
+        print(f"{'ok  ' if ok else 'FAIL'}  {what}{(' — ' + detail) if detail else ''}")
+
+    fv = find_fv(blob)
+
+    check(fv is not None, "LZMA firmware volume", f"{len(fv)} bytes" if fv else "not found")
+    if fv is None:
+        print("verdict: 1 mismatches")
+        return 1
+
+    # The section payload has a small prefix before the FV, so compare by
+    # containment: the built volume must appear verbatim inside the FD.
+    at = fv.find(built)
+    check(at >= 0, "FD embeds the built FVMAIN",
+          f"offset {at}, sha256 {hashlib.sha256(built).hexdigest()[:16]}")
+
+    # The SEC stores the incoming x0 under this GUID and UniXNURamDiskDxe looks
+    # it up; the same bytes on both sides is the whole handoff contract.
+    check(guid_bytes("DAEE82E6-8090-4E72-BFB9-78C13CD4E359") in fv,
+          "SEC entry-argument HOB")
+
+    want = [
+        ("UniXNURamDiskDxe", "75CA63AD-FBAE-4A06-92A0-F937C671251D", b"UNIXNURAMDISK: enter"),
+        ("UniXNUDxe", "29B950CF-586D-49EA-9D71-F88645CCDAF6", b"UniXNUDxe"),
+        ("DarwinBoot", "1B64AF87-8415-4B57-9B16-680D70913B9F", b"DARWINBOOT"),
+    ]
+    for name, guid_str, probe in want:
+        check(guid_bytes(guid_str) in fv and probe in fv, name, probe.decode())
+
+    print(f"fd {fd_path.name} {len(blob)} bytes")
+    print("verdict: " + ("ok" if not fails else f"{fails} mismatches"))
+    return 0 if not fails else 1
+
 def cmd_selftest(_args) -> int:
     sample = (
         SHIM + b" jump to the firmware volume\n"
@@ -640,6 +718,13 @@ def cmd_selftest(_args) -> int:
     assert r["last_driver"] == "UFSDxe.e", r["last_driver"]
     assert r["reset_reason"] == "TZBSP_ERR_FATAL_SMMU_FAULT"
     assert verdict(r) == ("stopped at driver UFSDxe.e (TZBSP_ERR_FATAL_SMMU_FAULT)", 2)
+
+    # The FD locator must reject the decoys it hits in a real FD: a bare GUID,
+    # a GUID with an absurd section size, and a section that is not LZMA.
+    g = guid_bytes("EE4E5898-3914-4259-9D6E-DC7BD79403CF")
+    assert find_fv(b"") is None
+    assert find_fv(b"\0" * 64 + g) is None
+    assert find_fv(b"\xff\xff\xff\x02" + g + b"\x18\x00\x01\x00" + b"\0" * 64) is None
     print("selftest: ok")
     return 0
 
@@ -672,6 +757,10 @@ def main() -> int:
     p.add_argument("--image", required=True)
     p.add_argument("--fd", required=True, help="SILICIUM_UEFI.fd that should be inside the kernel")
     p.set_defaults(func=cmd_bootimg)
+    p = sub.add_parser("fd", help="check the FD that boot.img carries against FVMAIN.Fv")
+    p.add_argument("--fd", default=str(Path.home() / "a71/uefi/Build/a71Pkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd"))
+    p.add_argument("--fv", default=str(Path.home() / "a71/uefi/Build/a71Pkg/DEBUG_CLANGPDB/FV/FVMAIN.Fv"))
+    p.set_defaults(func=cmd_fd)
     p = sub.add_parser("selftest")
     p.set_defaults(func=cmd_selftest)
     args = ap.parse_args()
