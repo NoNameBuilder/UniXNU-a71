@@ -705,6 +705,69 @@ def cmd_fd(args) -> int:
     print("verdict: " + ("ok" if not fails else f"{fails} mismatches"))
     return 0 if not fails else 1
 
+def _mov(w: int) -> tuple[int, int] | None:
+    """Decode `mov xD, xM` (ORR xD, XZR, xM). Returns (D, M) or None."""
+    if (w >> 21) & 0x7FF != 0x550:  # sf=1, opc=01, 01010, shift=00, N=0
+        return None
+    if ((w >> 10) & 0x3F) != 0 or ((w >> 5) & 0x1F) != 31:
+        return None
+    return w & 0x1F, (w >> 16) & 0x1F
+
+
+def sec_entry_arg_ok(words: list[int]) -> tuple[bool, str]:
+    """True when the SEC entry passes the previous stage's x0 to SecEntry in x0.
+
+    SecEntry(EntryArg) reads its argument from x0, the PCS first parameter. An
+    entry that loads the DTB into x1 shows up as a mov of x0 into a
+    callee-saved register that never comes back to x0 before the call.
+    """
+    moves = [m for m in map(_mov, words) if m is not None]
+    saved = [d for d, m in moves if 19 <= d <= 28 and m == 0]
+    if not saved:
+        return False, "entry never saves x0 in a callee-saved register"
+    if not any(d == 0 and m in saved for d, m in moves):
+        return False, "entry never moves the saved x0 back into x0 before the call"
+    return True, "x0 saved and restored"
+
+
+def cmd_sec(args) -> int:
+    """Check the SEC entry point that every boot goes through.
+
+    A build that passes the device tree in x1 publishes the address of SecEntry
+    as the device tree instead. UniXNURamDiskDxe then rejects it, no initrd
+    volume appears, and the only visible symptom is the built-in menu two
+    stages later.
+    """
+    import struct
+
+    blob = Path(args.efi).read_bytes()
+    pe = struct.unpack_from("<I", blob, 0x3C)[0]
+    entry = struct.unpack_from("<I", blob, pe + 24 + 16)[0]
+    nsec = struct.unpack_from("<H", blob, pe + 6)[0]
+    sect = pe + 24 + struct.unpack_from("<H", blob, pe + 20)[0]
+    off = None
+    for i in range(nsec):
+        o = sect + i * 40
+        _vsz, va, rsz, ra = struct.unpack_from("<IIII", blob, o + 8)
+        if va <= entry < va + max(rsz, 1):
+            off = ra + (entry - va)
+            break
+    if off is None:
+        print(f"FAIL  entry rva {entry:#x} is not in any section of {args.efi}")
+        print("verdict: 1 mismatches")
+        return 1
+
+    words = list(struct.unpack_from("<64I", blob, off))
+    ok, why = sec_entry_arg_ok(words)
+    if ok:
+        print(f"ok    SEC entry passes its argument in x0 — {why}")
+        print("verdict: ok")
+        return 0
+    print(f"FAIL  SEC entry does not pass its argument in x0 — {why}")
+    print("      SecEntry(EntryArg) reads x0; the device tree must reach it there.")
+    print("verdict: 1 mismatches")
+    return 1
+
 def cmd_selftest(_args) -> int:
     sample = (
         SHIM + b" jump to the firmware volume\n"
@@ -725,6 +788,13 @@ def cmd_selftest(_args) -> int:
     assert find_fv(b"") is None
     assert find_fv(b"\0" * 64 + g) is None
     assert find_fv(b"\xff\xff\xff\x02" + g + b"\x18\x00\x01\x00" + b"\0" * 64) is None
+    # The SEC entry only ever puts the device tree in x0. Encode both shapes:
+    # attempt 17 and earlier did `ldr x0, =SecEntry; mov x1, x19; blr x0`.
+    save = 0xAA0003F3  # mov x19, x0
+    assert sec_entry_arg_ok([save, 0xAA1303E0, 0xD280001D, 0xD63F0020])[0] is True
+    assert sec_entry_arg_ok([save, 0xAA1303E1, 0xD280001D, 0xD63F0000])[0] is False
+    assert sec_entry_arg_ok([0xAA1303E0, 0xD63F0020])[0] is False
+
     print("selftest: ok")
     return 0
 
@@ -761,6 +831,9 @@ def main() -> int:
     p.add_argument("--fd", default=str(Path.home() / "a71/uefi/Build/a71Pkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd"))
     p.add_argument("--fv", default=str(Path.home() / "a71/uefi/Build/a71Pkg/DEBUG_CLANGPDB/FV/FVMAIN.Fv"))
     p.set_defaults(func=cmd_fd)
+    p = sub.add_parser("sec", help="check that the SEC entry passes its argument in x0")
+    p.add_argument("--efi", default=str(Path.home() / "a71/uefi/Build/a71Pkg/DEBUG_CLANGPDB/AARCH64/SiliciumPkg/Sec/Sec/DEBUG/Sec.efi"))
+    p.set_defaults(func=cmd_sec)
     p = sub.add_parser("selftest")
     p.set_defaults(func=cmd_selftest)
     args = ap.parse_args()
