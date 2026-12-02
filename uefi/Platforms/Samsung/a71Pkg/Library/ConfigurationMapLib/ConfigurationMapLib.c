@@ -1,8 +1,11 @@
 #include <Library/ConfigurationMapLib.h>
 
 // SM-A715F: QTEE 0x86200000+0x0B00000 and TZ apps 0x86D00000+0x02200000 stay
-// inside the stock removed_region (0x86200000+0x2D00000). Everything else is
-// shared SM7150 data.
+// inside the removed region. The live tree says that region is
+// 0x86200000+0x5600000; MemoryMapLib keeps the stock boot image's +0x2D00000 on
+// purpose, because the longer range would overlap PIL Reserved (docs/verification.md).
+// NumCpus 4 is the field Samsung fills on these boards (phoenix and a52q both
+// say 4 with MaxCoreCnt 8): it is not the core count, NumActiveCores is.
 
 STATIC
 EFI_CONFIGURATION_ENTRY_DESCRIPTOR
