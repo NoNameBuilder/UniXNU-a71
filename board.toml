@@ -66,7 +66,7 @@ unixnu = "../UniXNU"
 
 [payload]
 volume = "A71ENTRY"
-size_mib = 64
+size_mib = 128
 loader = "firmware"
 title = "Galaxy A71 iPadOS 17"
 kernel_args = ["serial=3", "a71-earlylog=1", "smp=1", "armcpu-spi-ipi=1", "lite=1", "disable-watchdogd=1"]
@@ -75,6 +75,15 @@ boot_menu_theme = "oc-like"
 recovery = true
 tools = true
 panic_screen = false
+
+# Boot HakiOS instead of the UniXNU XNU entry: HakiShim (firmware volume) copies
+# haki.payload to the loader's PAYLOAD_BASE and starts loader.efi from the same
+# volume. Both files are packed into this payload volume under EFI/HakiOS.
+[payload.hakios]
+payload = "/home/signalss/a71/hakios/build/images/a71/a71.payload"
+loader = "/home/signalss/a71/hakios/arch/arm64/boot/loader.efi"
+title = "HakiOS (XNU)"
+shim_guid = "64478724-56DA-44F8-A2D8-0ADCE48D4F4D"
 
 [payload.adt]
 chip_id = "7150"

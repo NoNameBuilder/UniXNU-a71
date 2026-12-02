@@ -29,6 +29,11 @@ gMemoryDescriptor[] = {
   // allocates over the bootloader's buffers.
   {"Kernel High", 0xA0000000, 0x01400000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
   {"Kernel Top", 0xA1C01000, 0x00EFF000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+  // 6 GiB SKU DRAM above the bootloader's window (dts/a71.dts: 0xA2B00000..
+  // 0x1FCB00000, from the stock RAM entries). UniXNU handed this range to XNU
+  // through the ADT; the HakiOS loader instead takes its kernel window from
+  // this firmware map, so it has to be mapped and conventional here.
+  {"DRAM Above Kernel", 0xA2B00000, 0x15A000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
   {"AOP CMD DB", 0x85F20000, 0x00020000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"SMEM", 0x86000000, 0x00200000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"Removed Region (QTEE/TZApps)", 0x86200000, 0x02D00000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},

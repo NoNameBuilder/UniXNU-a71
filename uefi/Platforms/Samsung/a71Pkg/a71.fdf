@@ -83,6 +83,9 @@ READ_LOCK_STATUS   = TRUE
   !include Include/DXE.inc
   !include Include/RAW.inc
 
+  # HakiOS: copies EFI/HakiOS/haki.payload to 0xF0000000 and starts loader.efi
+  INF a71Pkg/Application/HakiShim/HakiShim.inf
+
   # RAM Manager
   INF SiliciumPkg/Drivers/RamManagerDxe/RamManagerDxe.inf
 

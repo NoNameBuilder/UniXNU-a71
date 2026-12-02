@@ -3,9 +3,46 @@
 Samsung Galaxy A71 (SM-A715F, SM7150-AA Snapdragon 730) port of
 [UniXNU](https://github.com/UniXNU/UniXNU) for iPadOS 17.7.11 (21H461).
 
-Status: **builds end to end on Linux**. The UEFI platform, XNU kernel, payload
-and boot image all build. One image has been flashed: it does not boot yet (see
-[Known gaps](#known-gaps)).
+Status: **HakiOS kernel boots.** The UEFI platform, the HakiOS loader and kernel,
+the payload and the boot image all build; the chain reaches "Waiting on
+IOMedia" (XNU up, no root) in QEMU. It has not been tried on the phone yet. The
+old UniXNU XNU image does not boot (see [Known gaps](#known-gaps)).
+
+## HakiOS on this phone
+
+The port is moving from UniXNU's own XNU handoff to
+[HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (XNU with its own
+loader and drivers), on branch `hakios-a71`. HakiOS lives in a separate
+checkout (`../hakios`); this repository supplies the firmware and the board
+package.
+
+- `uefi/Platforms/Samsung/a71Pkg/Application/HakiShim` copies
+  `EFI/HakiOS/haki.payload` to the loader's `PAYLOAD_BASE` (`0xF0000000`) and
+  starts `EFI/HakiOS/loader.efi` beside it. The UniXNU menu entry `hakios`
+  (type `efi`, path `fv:<HakiShim GUID>`) runs it.
+- `board.toml` `[payload.hakios]` names the HakiOS payload and loader that are
+  packed into the payload volume under `EFI/HakiOS/`.
+- The HakiOS board package is `../hakios/arch/arm64/boot/dts/a71/` (SM7150
+  addresses from the stock tree; `fb-base = 0x9C000000`, the firmware GOP).
+- The identity is iPad7,1 / j120ap from the iPadOS 17.7.11 IPSW, including its
+  2048x2732 screen: HakiOS reports that size to Darwin and keeps the real
+  1080x2400 panel behind it.
+
+Building the image on the phone side:
+
+```sh
+cd ../hakios
+TOOLCHAIN=llvm DARWIN_SDK=$HOME/theos/sdks/iPhoneOS16.5.sdk kernel/build.sh -j6
+IDENTITY=../UniXNU/out/ipsw/21H461/DeviceTree.j120ap.bin arch/arm64/boot/build.sh
+python3 tools/image.py build --board a71 \
+  --kernel ../xnu-12377-hakios/BUILD/obj/mach.development.bcm2837 \
+  --loader arch/arm64/boot/loader.efi \
+  --identity ../UniXNU/out/ipsw/21H461/DeviceTree.j120ap.bin
+```
+
+Then rerun `./unixnu build payload` and `./unixnu bootimg` here. Without a
+root image the kernel stops at "Waiting on IOMedia"; HakiOS's Darwin 26/27
+user-land tooling is still unpublished (its `Documentation/architecture.md`).
 
 > [!WARNING]
 > **Vibecoded.** This port was produced almost entirely by AI agents, with a
