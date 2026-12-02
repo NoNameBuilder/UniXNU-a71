@@ -46,8 +46,8 @@ this exact file: the extracted FFS section
 
 | Build | Sha256 |
 | --- | --- |
-| `SILICIUM_UEFI.fd`, main (UFSDxe out) | `dfe5bd47c9c0a920f165c7faa78d983c2af5142b2792f51d94d32dc3f6952758` |
-| `FVMAIN.Fv`, main | `7fac1542923c6377973ae74615a0dcaf33f13db702d346e1a45a71f373557397` |
+| `SILICIUM_UEFI.fd`, main (UFSDxe out) | `2b1ecf28f03e0d6d9ef4f32ac47491343e34ae278f86ceec49350a25e2c89344` |
+| `FVMAIN.Fv`, main | `27b41a44f086b701d777d125689a6958756948f7637e2f80d548caf77f64937c` |
 | `SILICIUM_UEFI.fd`, `ufsdxe-test` | `e803c70f21ccecf38734c789cdf30adddcb5ec49ae1fb59a07c82ec03c8ddcb0` |
 | `FVMAIN.Fv`, `ufsdxe-test` | `139a7f8508f398fe557dc03971afa03238e9537e9c6dc9af7b48554039c4bde6` |
 
