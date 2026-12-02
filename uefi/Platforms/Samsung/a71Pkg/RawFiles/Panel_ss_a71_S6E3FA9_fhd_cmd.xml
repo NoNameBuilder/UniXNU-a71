@@ -3,8 +3,9 @@
 <!-- Source: the ss_dsi_panel_S6E3FA9_AMB667UM06_FHD node of the live bootloader
      device tree (/home/signalss/a71/artifacts/android/hw/live.dts). Timings,
      clock, TE positions and both command sequences are the node's values.
-     The node has no display-on command (Linux sends it from
-     samsung,display_on_tx_cmds_revA), so the sequence ends with the same
+     The node's on sequence does not end with the 0x29 display-on (Linux
+     sends that separately from samsung,display_on_tx_cmds_revA:
+     [05 01 00 00 00 00 02 29 00]), so this XML ends with the same
      "FF 78 / 05 29" that the phoenix cmd-mode panel XML uses. -->
 <Group id="Active Timing">
  <HorizontalActive>1080</HorizontalActive>
