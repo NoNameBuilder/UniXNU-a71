@@ -57,6 +57,27 @@ print('APFS, 4096-byte blocks')
 EOF
 ```
 
+## What the root image is, and what it still needs
+
+Checked on the host with HakiOS's own APFS reader (`hakios/tools/apfs/apfs.py info`
+and `ls`), 2026-12-03:
+
+| File | Bytes | APFS volume | Contents |
+| --- | --- | --- | --- |
+| `096-04088-077.dmg.raw` | 5,628,755,968 | `SydneyF20F66.D22D221OS` | the system volume: 142,299 files, 5.26 GB used, `/sbin/launchd` and `/usr/lib/dyld` present, 12 blocks read, 0 bad checksums |
+| `096-04666-078.dmg` | 2,726,297,600 | `SydneyF20F66.D22D221SystemCryptex` | the system cryptex, 1,094 files: the dyld shared cache |
+| `096-03536-083.dmg` | 10,485,760 | `AppCryptex` | the app cryptex, 690 files |
+
+The root volume is not enough by itself: Darwin's binaries are linked against the shared
+cache in the system cryptex, which iOS mounts at `/System/Cryptexes/OS`, and that path is
+empty in the root image. Whatever mounts the cryptex has to run before `launchd`.
+
+**The system cryptex image is damaged.** `apfs.py info` stops with
+`block 153604: bad Fletcher-64 checksum` and cannot list it; that block is not zeroed, so it
+is not a sparse hole. The root and app images read clean. Re-extract `096-04666-078` from
+its UDIF source (or download it again) before a flash boot is attempted; the root alone can
+be written and mounted, but user space will not start without that cache.
+
 ## 1. Back up the partition table (phone, TWRP)
 
 ```sh
