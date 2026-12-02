@@ -48,8 +48,8 @@ this exact file: the extracted FFS section
 | --- | --- |
 | `SILICIUM_UEFI.fd`, main (UFSDxe out) | `dfe5bd47c9c0a920f165c7faa78d983c2af5142b2792f51d94d32dc3f6952758` |
 | `FVMAIN.Fv`, main | `7fac1542923c6377973ae74615a0dcaf33f13db702d346e1a45a71f373557397` |
-| `SILICIUM_UEFI.fd`, `ufsdxe-test` | `4ccbfbe58e5fae0f854ea77b7e5b0b4fd1c806f470ca7607c204afd082cc5257` |
-| `FVMAIN.Fv`, `ufsdxe-test` | `57039b773e0fa209d6f6ab00beddde667efd889ce042927c94b1e144723dbfad` |
+| `SILICIUM_UEFI.fd`, `ufsdxe-test` | `e803c70f21ccecf38734c789cdf30adddcb5ec49ae1fb59a07c82ec03c8ddcb0` |
+| `FVMAIN.Fv`, `ufsdxe-test` | `139a7f8508f398fe557dc03971afa03238e9537e9c6dc9af7b48554039c4bde6` |
 
 The main build's `.fd` and `FVMAIN.Fv` are kept under `artifacts/firmware/`
 with their hashes; the test build is rebuilt by `./unixnu build firmware` on

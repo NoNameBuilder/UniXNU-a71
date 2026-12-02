@@ -126,6 +126,22 @@ Patched variant naming: `dbins2/a52q/QcomPkg/Drivers/UFSDxe/UFSDxe.patched.efi`
 has the same shape, so `.patched.efi` is the Samsung-patched build shipped with
 these binaries, not a local edit.
 
+## PIL configuration
+
+`RawFiles/uefipil.cfg` had the phoenix (SM8250) image regions. The A71's live tree
+has different ones, and the stock partitions are slotless (`modem`, not
+`modem_a`):
+
+| Image | Region | Source |
+| --- | --- | --- |
+| ADSP | `0x97F00000`+`0x2800000` | `pil_adsp_region`, `live.dts:24093` |
+| CDSP | `0x96100000`+`0x1E00000` | `cdsp_regions`, `live.dts:24087` |
+| modem | `0x8D000000`+`0x8C00000` | `modem_region`, `live.dts:24072` |
+
+SLPI has no node and no image on SM7150, so its section is removed. None of this
+is used today: `[AUTO]` and `[RETAIL]` are empty and HakiOS starts the ADSP from
+its own driver, but a stale region is worse than none if PIL is ever asked.
+
 ## Boot progress
 
 Measured with `scripts/verify.py log` on `/proc/last_kmsg` after each flash:
