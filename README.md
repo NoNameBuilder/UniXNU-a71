@@ -169,20 +169,23 @@ bootloader. `xbl.elf` carries the memory map copied into `a71Pkg`.
 
 ## Known gaps
 
-- Not booted. One image was flashed: ABL hand-off works, then the SoC resets
-  with `TZBSP_ERR_FATAL_SMMU_FAULT`. UFSDxe is the first driver that does DMA
-  through an APPS-SMMU domain, and the phoenix config makes the firmware own the
-  UFS SMMU (`EnableUfsIOC`, `UfsSmmuConfigForOtherBootDev`); the Samsung a52q
-  platform owns neither. Both are now 0, and the QTEE/TZApps removed_region
-  (`0x86200000`, 45 MiB) is restated as reserved in the memory map. Firmware is
-  rebuilt; untested.
+- The reset with `TZBSP_ERR_FATAL_SMMU_FAULT` is not explained yet. The phoenix
+  `UFSDxe` binary in this tree has its UFS IOMMU create stubbed out
+  (`UFSDxe.patched.efi`, RVA `0x2488` = `mov w0,#0; ret`), and
+  `EnableUfsIOC` / `UfsSmmuConfigForOtherBootDev` are 0, so it programs no
+  domain. A test firmware with `UFSDxe` enabled is built and has not been
+  flashed; see the SMMU section of `docs/hardware-baseline.md`. The
+  QTEE/TZApps removed_region (`0x86200000`, 45 MiB) is restated as reserved in
+  the memory map.
 - No serial capture exists, so nothing here is hardware-verified. The EDK2
   debug log goes to Samsung's sec_log buffer by default
   (`Library/SecLogSerialPortLib`), so a reset leaves the last messages in
   `/proc/last_kmsg`.
-- UFSDxe is disabled in `Include/DXE.inc`: its entry point is the first thing
-  that faults TZ's SMMU (`TZBSP_ERR_FATAL_SMMU_FAULT`, log stops at
-  "Loading driver ... UFSDxe"). UFS is not needed to boot the payload.
+- UFSDxe is enabled again on the `ufsdxe-test` branch only, for one boot: the
+  record of attempt 5 is a reset at "Loading driver ... UFSDxe", but the binary
+  now in the tree is not the one that was guessed to cause it. The main branch
+  keeps it out of the FV, because the payload does not need a UFS block device
+  yet.
 - `Binaries` are the SM7150 `phoenix` set; the Samsung charger/CCIC driver is
   absent, so charging is unavailable in the firmware.
 - The first flashed image was rejected at hand-off: with no ARM64 Image header

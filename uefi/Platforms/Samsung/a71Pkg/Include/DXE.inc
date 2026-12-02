@@ -53,8 +53,11 @@
   INF Binaries/phoenix/QcomPkg/Drivers/I2CDxe/I2CDxe.inf
   INF Binaries/phoenix/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf
   INF Binaries/phoenix/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
-  # UFSDxe entry faults the Samsung TZ SMMU; UFS is not needed for the payload boot.
-  # INF Binaries/phoenix/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
+  # UFSDxe is back for one test: the phoenix binary in this tree has the UFS IOMMU
+  # domain create stubbed out (RVA 0x2488 is `mov w0,#0; ret`), and EnableUfsIOC /
+  # UfsSmmuConfigForOtherBootDev are 0, so nothing here programs an SMMU domain.
+  # If it still resets with TZBSP_ERR_FATAL_SMMU_FAULT, the fault is not that create.
+  INF Binaries/phoenix/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
   INF Binaries/phoenix/QcomPkg/Drivers/TLMMDxe/TLMMDxe.inf
   INF Binaries/phoenix/QcomPkg/Drivers/AW8624Dxe/AW8624Dxe.inf
 

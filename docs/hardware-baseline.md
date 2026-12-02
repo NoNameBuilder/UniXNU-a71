@@ -95,9 +95,28 @@ blocks: video (`non_secure_cb`, `secure_*_cb`), camera (`msm_cam_smmu_*`),
 `msm_fastrpc_compute_cb*` and the KGSL test nodes (`/sys/firmware/fdt` on
 LineageOS 23.2, same set in the stock boot DTB). UFS, SDCC and the USB3
 controller have no `iommus` property, so the bootloader leaves them outside
-the apps SMMU. A UEFI driver that programs a domain for them changes state the
-Samsung TZ owns and the SoC resets with `TZBSP_ERR_FATAL_SMMU_FAULT`; the
-phoenix `UFSDxe` does exactly that, so it stays out of the FV.
+the apps SMMU. Linux confirms the bypass: `CONFIG_SCSI_UFS_QCOM=y`,
+`CONFIG_ARM_SMMU=y`, `CONFIG_QCOM_IOMMU` is not set, and the vendor UFS driver
+has no IOMMU calls. The only `0x60` ARID in the SMMU stream table belongs to
+`msm_fastrpc_compute_cb6`, not UFS.
+
+The phoenix `UFSDxe` in this tree (`UFSDxe.patched.efi`, sha256 `84d07d59...`,
+the file `UFSDxe.inf` names) does **not** program a domain: RVA `0x2488`, the
+UFS IOMMU create that the phoenix source calls, is a stub (`mov w0,#0; ret`),
+and its body at `0x2490`-`0x25d8` is unreachable. Nothing references the domain
+handle later: the create's status is used only for the branch. `EnableUfsIOC`
+and `UfsSmmuConfigForOtherBootDev` are 0 in the platform configuration as well.
+
+So the attempt-5 reset at `Loading driver ... UFSDxe` is **not explained by that
+create**; it is either an older binary in that build or a fault from UFS DMA
+itself. A test firmware with `UFSDxe` enabled and the current binary is built
+and has not been flashed. If it still resets with
+`TZBSP_ERR_FATAL_SMMU_FAULT`, the fault is in the DMA path or another module,
+and the next step is the log's last line, not another patch.
+
+Patched variant naming: `dbins2/a52q/QcomPkg/Drivers/UFSDxe/UFSDxe.patched.efi`
+has the same shape, so `.patched.efi` is the Samsung-patched build shipped with
+these binaries, not a local edit.
 
 ## Boot progress
 
