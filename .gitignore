@@ -7,3 +7,5 @@ __pycache__/
 
 # build scratch dirs
 /tmp/
+# evidence: firmware, partition dumps and captures stay off the repository
+/artifacts/

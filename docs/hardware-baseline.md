@@ -12,7 +12,7 @@ source; values that are still guesses are marked **pending**.
 | SoC | SM7150-AA, Snapdragon 730 | `ro.soc.model`, mainline `sm7150.dtsi` |
 | CPU | 6x Kryo 470 Silver 1.8 GHz + 2x Kryo 470 Gold 2.2 GHz | mainline `sm7150.dtsi`, `cpu6_opp14` disabled on `a715f` |
 | GPU | Adreno 618 | `BoardConfigCommon.mk` (`qcom-adreno618`) |
-| Firmware | A715FXXUADWF1 / A715FODMADWF1 (Android 13) | firmware package name |
+| Firmware | A715FXXUADWF1 / A715FODMADWF1 (Android 13) captured; bootloader now A715FXXSBDXB1 | firmware package name; live `bootargs` `androidboot.bootloader=` (`live.dts:23938`) |
 | Installed OS at capture | LineageOS 23.2, kernel 4.14.336 | `getprop`, `/proc/version` |
 
 ## Memory map
@@ -43,10 +43,11 @@ copied verbatim into `uefi/Platforms/Samsung/a71Pkg/Library/MemoryMapLib`.
 DRAM starts at `0x80000000`. `dts/a71.dts` exports `0xA2B00000` upward to XNU
 and keeps the low range as disabled inventory. The live LineageOS FDT's second
 bank is `0x140000000`+`0xBCB00000`, so the exported range ends at
-`0x1FCB00000` (`0xA2B00000`+`0x15A000000`); the stock XBL map's `DRAM Above
-Kernel` descriptor has the same length. The 6 GiB address-space end
-(`0x200000000`) is not usable to the top because the bootloader carves the last
-53 MiB out of it.
+`0x1FCB00000` (`0xA2B00000`+`0x15A000000`). `MemoryMapLib` carries that as its
+own `DRAM Above Kernel` entry (`0x15A000000` bytes); XBL has no descriptor of
+that name, so the entry is derived from the live FDT, not copied from the map.
+The 6 GiB address-space end (`0x200000000`) is not usable to the top because
+the bootloader carves the last 53 MiB out of it.
 
 Reserved-memory nodes from the boot DTB agree with this layout:
 `removed_region` `0x86200000`+`0x2D00000` (stock Android 13 boot image) and
@@ -54,6 +55,13 @@ Reserved-memory nodes from the boot DTB agree with this layout:
 larger value is used), `qseecom_region` `0x9E400000`+`0x1400000`,
 `cdsp_sec_regions` `0x9F800000`+`0x1E00000`, and `sec_debug_region`
 `0xA1400000`+`0x800000`.
+
+The live tree places two DSP regions above `PIL Reserved`: CDSP ends at
+`0x97F00000`, and ADSP is `0x97F00000`+`0x2800000`, inside the `DXE Heap`
+range the XBL map gives. The map is used exactly as XBL publishes it: the DSPs
+are not started during UEFI, and HakiOS boots with `adsp=0`, so nothing reads
+or writes that memory before the kernel. A boot that enables the ADSP has to
+carve its region out first.
 
 `scripts/verify.py map --xbl <xbl.elf> --dtb <live.dtb>` re-checks every
 descriptor in `MemoryMapLib` against the `xbl.elf` table and the live FDT: it
@@ -129,13 +137,13 @@ Measured with `scripts/verify.py log` on `/proc/last_kmsg` after each flash:
 | 7 | `PILDxe` | 2 MiB log: DxeCore up, drivers ran, `pil-abl Failed to read from partition`, `Auto processing of uefipil.cfg failed. Calling target pan` |
 
 There is an `abl` partition (`/dev/block/sdd5`, GPT GUID
-`bd6928a1-4ce0-a038-4f3a-1495e3eddffb`, the GUID `uefipil.cfg` asks for), so
-the read failure is not a missing partition: `PILDxe` reads partitions through
-the UFS block stack, and `UFSDxe` is disabled here. Loading ABL is also not
-wanted — it is the bootloader this payload replaces — so
-`a71Pkg/RawFiles/uefipil.cfg` keeps ABL in the `[RETAIL]` allowlist (so list
-initialisation cannot fail) and drops it from `[AUTO]`. `RAW.inc` embeds that
-copy and `verify.py fw` fails the build if the phoenix default comes back.
+`bd6928a1-4ce0-a038-4f3a-1495e3eddffb`), so the read failure is not a missing
+partition: `PILDxe` reads partitions through the UFS block stack, and `UFSDxe`
+is disabled here. Loading ABL is also not wanted — it is the bootloader this
+payload replaces — so `a71Pkg/RawFiles/uefipil.cfg` leaves both `[RETAIL]` and
+`[AUTO]` empty and keeps an `[ABL]` section only so a stray lookup finds a
+definition instead of aborting. `RAW.inc` embeds that copy and `verify.py fw`
+fails the build if the phoenix default comes back.
 
 Other lines from attempt 7 that are not fatal:
 `UsbConfigLibOpenProtocols: gPmicNpaClientSS2 cannot be created`,

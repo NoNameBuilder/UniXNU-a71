@@ -48,8 +48,8 @@ this exact file: the extracted FFS section
 | --- | --- |
 | `SILICIUM_UEFI.fd`, main (UFSDxe out) | `dfe5bd47c9c0a920f165c7faa78d983c2af5142b2792f51d94d32dc3f6952758` |
 | `FVMAIN.Fv`, main | `7fac1542923c6377973ae74615a0dcaf33f13db702d346e1a45a71f373557397` |
-| `SILICIUM_UEFI.fd`, `ufsdxe-test` | `1382f826194abb82755fcfc6be4dadf29925f7e464d76132cdabb26f0d6ebf04` |
-| `FVMAIN.Fv`, `ufsdxe-test` | `d5e424426d3249b376c070c51332d8414b8ab5af58dab57e0eab7053c1165a1d` |
+| `SILICIUM_UEFI.fd`, `ufsdxe-test` | `4ccbfbe58e5fae0f854ea77b7e5b0b4fd1c806f470ca7607c204afd082cc5257` |
+| `FVMAIN.Fv`, `ufsdxe-test` | `57039b773e0fa209d6f6ab00beddde667efd889ce042927c94b1e144723dbfad` |
 
 The main build's `.fd` and `FVMAIN.Fv` are kept under `artifacts/firmware/`
 with their hashes; the test build is rebuilt by `./unixnu build firmware` on
@@ -73,6 +73,11 @@ LPASS LPI GPIO24, not a TLMM pin), speaker (TAS2562, HakiOS has AW88261), haptic
 (PM6150 LDO, HakiOS has AW86927), camera (different PMIC rails and sensors),
 Wi-Fi (WCN3990 `icnss`, HakiOS has `icnss2`), CPU frequency (OSM block exists but
 is unproven on SM7150).
+
+One phoenix driver has no part on this board: `AW8624Dxe` logs
+`[AW8624Dxe] fwload - ERR - fail!` on every boot. The A71's haptic is a PM6150
+LDO, so the driver has nothing to bind; the error is harmless and the driver is
+left in the FV rather than removed untested.
 
 ## Values changed in this pass
 
