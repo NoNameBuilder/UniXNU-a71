@@ -18,7 +18,7 @@ Date: 2026-12-03. Device: SM-A715F, serial RZ8N71R3BSA.
 | Firmware volume, `ufsdxe-test` | same | `listed: 76, disabled: 0`, `verdict: ok` |
 | Boot image | `python3 scripts/verify.py bootimg --image .../boot.img --fd .../SILICIUM_UEFI.fd` | `verdict: ok` |
 | HakiOS kernel build | `kernel/build.sh -j6` | `built kernel at .../DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837` |
-| HakiOS image | `make image DEVICE=a71` | `build/images/a71/a71.payload` |
+| HakiOS image | `make image DEVICE=a71 DEFCONFIG=phone_ufs` | `build/images/a71/a71.payload`, command line ends `ufs=2` |
 
 ## LineageOS and stock
 
@@ -90,7 +90,8 @@ neither driver), mic/codec (reset is LPASS LPI GPIO24, not a TLMM pin), speaker
 | File | Size | sha256 |
 | --- | --- | --- |
 | HakiOS kernel `mach.development.bcm2837` | 18,420,656 | `bfde3749f936c98591a135fedb91b8b20aba6ac5e03245a4dee56430a88b4aa1` |
-| HakiOS payload `a71.payload` | 18,512,552 | `6baa6d8cf1d52570952725994e19e1cf5d81a739d3d3a79758c1ba751d9a0873` |
+| HakiOS payload `a71.payload`, `ufs=2` | 18,512,568 | `302ab0b0741d4b288d45f5f9c7775cc3cfc683310490415bdc151165e31d3628` |
+| HakiOS payload before it | 18,512,552 | `6baa6d8cf1d52570952725994e19e1cf5d81a739d3d3a79758c1ba751d9a0873` (kept at `a71/artifacts/a71-payload-pre-ufs.payload`) |
 
 The payload manifest names the same kernel hash, so the payload carries this
 build. It has not been flashed.
