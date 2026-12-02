@@ -81,12 +81,16 @@ All three files match the hashes in `inputs.json` (iOS 16.5, build 20F66):
 | `096-03536-083.dmg` | `6b9d1f09e9b181cd4524df4cebe33be33000cb14bfd06ab4deb50590507a04e5` | `sha256` |
 
 So the downloads are intact. The cryptex images are still not readable by `apfs.py`: `ls` stops
-at `block 153604` (system) and `block 21` (app) with a bad Fletcher-64 checksum, and the block
-`apfs.py` lands on is zero-filled up to byte 32, i.e. not an APFS object at all. Both volumes
-are cryptexes (`incompatible 0x28`), so the likely cause is the reader following a pointer it
-does not understand on a sealed volume, not a damaged file. Mount or list them with macOS
-`hdiutil`/`apfs-fuse` before a flash boot is attempted; the root alone can be written and
-mounted, but user space will not start without the dyld cache.
+with a bad Fletcher-64 checksum, and the block it lands on has a zeroed object header. The cause
+is in the image's format, not the file: the volume superblock marks the fs tree as a sealed
+volume's, and the omap value for the tree root carries `APFS_OMAP_VAL_NOHEADER` (`flags = 8`).
+Those nodes have no 32-byte object header and no Fletcher checksum, and their children are block
+addresses rather than object-map identifiers; `apfs.py` assumes a header and a virtual tree, so it
+lands on the wrong block. Supporting noheader sealed trees is a reader change, not a repair.
+The dyld cache itself is in the image: the bytes `dyld_v1   arm64` appear at
+many offsets (the first near 14 MB), so nothing needs downloading again. Mount or list with macOS `hdiutil`/`apfs-fuse`, or teach
+`apfs.py` the noheader layout, before a flash boot is attempted; the root alone can be written
+and mounted, but user space will not start without the cache.
 
 ## 1. Back up the partition table (phone, TWRP)
 
