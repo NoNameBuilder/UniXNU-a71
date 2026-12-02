@@ -149,3 +149,9 @@ touched by a boot.
   note in `docs/hardware-baseline.md`.
 - Touch, audio, cameras, Wi-Fi, GPU and thermal: no board section is enabled
   yet, and none has a hardware result.
+- The charger config (`Binaries/phoenix/RawFiles/QcomChargerCfg.cfg`) is already
+  the SM7150 file and holds Samsung's own JEITA and voltage values, but which
+  `[Platform*]` section the ABL selects is a runtime platform type no host file
+  shows; the selected limits cannot be checked without a charge test.
+- The SD card GPIO config keys (`Sdc1/2GpioConfigOn/Off`) have no consumer source
+  in the tree, so their values are not corroborated either way.
