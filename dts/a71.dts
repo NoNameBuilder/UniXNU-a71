@@ -14,11 +14,13 @@
         status = "disabled";
     };
 
-    // 6 GiB SKU: 0xA2B00000..0x200000000. The 8 GiB SKU extends to 0x280000000;
+    // 6 GiB SKU: 0xA2B00000..0x1FCB00000. The live tree's second bank is
+    // 0x140000000+0xBCB00000, which ends here; the stock XBL map's "DRAM Above
+    // Kernel" has the same 0x15A000000 length. The 8 GiB SKU extends past this;
     // the extra bank is not described until it is measured on hardware.
     memory@a2b00000 {
         device_type = "memory";
-        reg = <0x0 0xa2b00000 0x1 0x5d500000>;
+        reg = <0x0 0xa2b00000 0x1 0x5a000000>;
         status = "okay";
     };
 };

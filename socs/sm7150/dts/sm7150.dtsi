@@ -101,8 +101,8 @@
             device_type = "timer";
             compatible = "arm,armv8-timer";
             clock-frequency = <19200000>;
-            interrupts = <1 13 0xff08>, <1 14 0xff08>,
-                         <1 11 0xff08>, <1 10 0xff08>;
+            interrupts = <1 1 0xff08>, <1 2 0xff08>,
+                         <1 3 0xff08>, <1 0 0xff08>;
             status = "disabled";
         };
 
@@ -122,16 +122,20 @@
         // Interrupt flags are 0, as in the bootloader tree; GIC treats an
         // unspecified type as level-high.
         uart8: serial@a88000 {
-            compatible = "qcom,geni-debug-uart";
+            compatible = "qcom,msm-geni-console";
             reg = <0x0 0x00a88000 0x0 0x4000>;
             interrupts = <0 355 0>;
             status = "okay";
         };
 
-        // UFS 3.0 host controller on the SM7150 UFS PHY.
+        // UFS 3.0 host controller on the SM7150 UFS PHY. The second register
+        // block is the inline crypto engine, as in the stock tree's reg-names
+        // ("ufs_mem", "ufs_ice").
         ufs_mem_hc: ufshc@1d84000 {
-            compatible = "qcom,sm7150-ufshc", "qcom,ufshc", "jedec,ufs-2.0";
-            reg = <0x0 0x01d84000 0x0 0x3000>;
+            compatible = "qcom,ufshc", "jedec,ufs-2.0";
+            reg = <0x0 0x01d84000 0x0 0x3000>,
+                  <0x0 0x01d90000 0x0 0x8000>;
+            reg-names = "ufs_mem", "ufs_ice";
             interrupts = <0 265 0>;
             status = "disabled";
         };

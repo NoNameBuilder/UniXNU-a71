@@ -41,7 +41,12 @@ copied verbatim into `uefi/Platforms/Samsung/a71Pkg/Library/MemoryMapLib`.
 | Info Blk | `0x9FFFF000` | `0x00001000` |
 
 DRAM starts at `0x80000000`. `dts/a71.dts` exports `0xA2B00000` upward to XNU
-and keeps the low range as disabled inventory.
+and keeps the low range as disabled inventory. The live LineageOS FDT's second
+bank is `0x140000000`+`0xBCB00000`, so the exported range ends at
+`0x1FCB00000` (`0xA2B00000`+`0x15A000000`); the stock XBL map's `DRAM Above
+Kernel` descriptor has the same length. The 6 GiB address-space end
+(`0x200000000`) is not usable to the top because the bootloader carves the last
+53 MiB out of it.
 
 Reserved-memory nodes from the boot DTB agree with this layout:
 `removed_region` `0x86200000`+`0x2D00000` (stock Android 13 boot image) and
@@ -66,8 +71,9 @@ that tail as `Reserv`, stopping exactly at `sec_debug_region` and
 `sec_debug_autocomment`. This is the only deviation from the verbatim table,
 and its source is the live device tree listed above.
 
-**Pending:** 6 GiB is described. The 8 GiB SKU (`0x280000000` end) needs a
-measurement before its bank is added.
+**Pending:** 6 GiB is described. The 8 GiB SKU (`0x27CB00000` usable end, after
+the same 53 MiB carve from `0x280000000`) needs a measurement before its bank is
+added.
 
 ## Peripherals
 
