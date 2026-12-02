@@ -65,12 +65,14 @@ Corrected: the commented `adsp { }` block in `board.dts` carried the stock-boot
 region `0x95700000+0x1e00000`, but the bootloader relocates it; the live tree
 has `0x97f00000+0x2800000`. The block stays disabled.
 
-Not wired, and why: GPU (HakiOS `adreno.c` is A660; the A71 is Adreno 618), touch
-(two enabled nodes in the live tree, `st,fts` and `sec,sec_ts`; HakiOS has
-neither driver), mic/codec (reset is LPASS LPI GPIO24, not a TLMM pin), speaker
-(TAS2562, HakiOS has AW88261), haptic (PM6150 LDO, HakiOS has AW86927), camera
-(different PMIC rails and sensors), Wi-Fi (WCN3990 `icnss`, HakiOS has
-`icnss2`), CPU frequency (OSM block exists but is unproven on SM7150).
+Not wired, and why: GPU (HakiOS `adreno.c` is A660; the A71 is Adreno 618),
+touch (the A71's controller is `sec,sec_ts` at i2c `0x48`; `st,fts`, `synaptics`
+and `melfas` in the live tree are unreachable references whose drivers are not
+built, `ist40xx` is disabled; HakiOS has no `sec_ts` driver), mic/codec (reset is
+LPASS LPI GPIO24, not a TLMM pin), speaker (TAS2562, HakiOS has AW88261), haptic
+(PM6150 LDO, HakiOS has AW86927), camera (different PMIC rails and sensors),
+Wi-Fi (WCN3990 `icnss`, HakiOS has `icnss2`), CPU frequency (OSM block exists but
+is unproven on SM7150).
 
 ## Values changed in this pass
 

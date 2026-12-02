@@ -72,11 +72,21 @@ The root volume is not enough by itself: Darwin's binaries are linked against th
 cache in the system cryptex, which iOS mounts at `/System/Cryptexes/OS`, and that path is
 empty in the root image. Whatever mounts the cryptex has to run before `launchd`.
 
-**The system cryptex image is damaged.** `apfs.py info` stops with
-`block 153604: bad Fletcher-64 checksum` and cannot list it; that block is not zeroed, so it
-is not a sparse hole. The root and app images read clean. Re-extract `096-04666-078` from
-its UDIF source (or download it again) before a flash boot is attempted; the root alone can
-be written and mounted, but user space will not start without that cache.
+All three files match the hashes in `inputs.json` (iOS 16.5, build 20F66):
+
+| File | sha256 | Manifest |
+| --- | --- | --- |
+| `096-04088-077.dmg.raw` | `9f430a582b86dd422bba74b66b16b1e0311af570a533b87e4b17014e996579a3` | `plain_sha256` |
+| `096-04666-078.dmg` | `2279bf443856fcb6a3f00b1fa06a32ba02a66fdf6ab6b12019462c7498aafdd3` | `sha256` |
+| `096-03536-083.dmg` | `6b9d1f09e9b181cd4524df4cebe33be33000cb14bfd06ab4deb50590507a04e5` | `sha256` |
+
+So the downloads are intact. The cryptex images are still not readable by `apfs.py`: `ls` stops
+at `block 153604` (system) and `block 21` (app) with a bad Fletcher-64 checksum, and the block
+`apfs.py` lands on is zero-filled up to byte 32, i.e. not an APFS object at all. Both volumes
+are cryptexes (`incompatible 0x28`), so the likely cause is the reader following a pointer it
+does not understand on a sealed volume, not a damaged file. Mount or list them with macOS
+`hdiutil`/`apfs-fuse` before a flash boot is attempted; the root alone can be written and
+mounted, but user space will not start without the dyld cache.
 
 ## 1. Back up the partition table (phone, TWRP)
 
