@@ -162,10 +162,9 @@ bootloader. `xbl.elf` carries the memory map copied into `a71Pkg`.
 
 | Artifact | Size | Note |
 | --- | --- | --- |
-| `SILICIUM_UEFI.fd` | 3 MiB | 76 DXE drivers, base `0x9FC00000` |
-| `kernel.macho` | 51 MB | arm64, `NOUNDEFS\|PIE` |
-| `payload.img` | 64 MiB | kernel + firmware + DarwinBoot |
-| `boot.img` | 11.5 MB | header v1, gzip shim+FD, 64 MiB ramdisk compressed |
+| `SILICIUM_UEFI.fd` | 3 MiB | 75 DXE drivers listed, base `0x9FC00000`; UFSDxe is the one left out |
+| `a71.payload` (HakiOS) | 18.5 MB | the HakiOS loader, kernel and command line the boot menu starts |
+| `boot.img` | 11.5 MB | header v1, gzip shim+FD; the HakiOS payload volume rides in the ramdisk |
 
 ## Known gaps
 
