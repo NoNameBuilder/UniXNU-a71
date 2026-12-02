@@ -45,7 +45,7 @@ need_device() {
   adb get-state >/dev/null 2>&1 || die "no adb device; boot the phone into recovery"
 
   local serials count serial
-  serials=$(adb devices | sed -n '2,$p' | awk '$2 == "device" { print $1 }')
+  serials=$(adb devices | sed -n '2,$p' | awk '$2 == "device" || $2 == "recovery" { print $1 }')
   count=$(printf '%s\n' "$serials" | grep -c . || true)
   [ "$count" -eq 1 ] || die "$count devices on adb; connect only the A71 (expected $device_serial)"
   serial=$(printf '%s\n' "$serials" | head -1)

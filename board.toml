@@ -72,6 +72,7 @@ title = "Galaxy A71 iPadOS 17"
 kernel_args = ["serial=3", "a71-earlylog=1", "smp=1", "armcpu-spi-ipi=1", "lite=1", "disable-watchdogd=1"]
 timeout = 1
 boot_menu_theme = "oc-like"
+recovery = true
 tools = true
 panic_screen = false
 
