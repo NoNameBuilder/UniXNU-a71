@@ -666,8 +666,14 @@ def cmd_fd(args) -> int:
     """
     fd_path = Path(args.fd)
     fv_path = Path(args.fv)
-    blob = fd_path.read_bytes()
-    built = fv_path.read_bytes()
+    try:
+        blob = fd_path.read_bytes()
+        built = fv_path.read_bytes()
+    except OSError as exc:
+        print(f"FAIL  firmware image: {exc}")
+        print("      build the firmware first; a missing FD or FV is not a pass")
+        print("verdict: 1 mismatches")
+        return 1
     fails = 0
 
     def check(ok: bool, what: str, detail: str = "") -> None:
@@ -740,7 +746,13 @@ def cmd_sec(args) -> int:
     """
     import struct
 
-    blob = Path(args.efi).read_bytes()
+    try:
+        blob = Path(args.efi).read_bytes()
+    except OSError as exc:
+        print(f"FAIL  SEC image: {exc}")
+        print("      build the firmware first; a missing SEC image is not a pass")
+        print("verdict: 1 mismatches")
+        return 1
     pe = struct.unpack_from("<I", blob, 0x3C)[0]
     entry = struct.unpack_from("<I", blob, pe + 24 + 16)[0]
     nsec = struct.unpack_from("<H", blob, pe + 6)[0]

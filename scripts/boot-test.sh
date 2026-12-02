@@ -39,8 +39,29 @@ build() {
   sha256sum "$img"
 }
 
+device_serial=${A71_SERIAL:-RZ8N71R3BSA}
+
 need_device() {
   adb get-state >/dev/null 2>&1 || die "no adb device; boot the phone into recovery"
+
+  local serials count serial
+  serials=$(adb devices | sed -n '2,$p' | awk '$2 == "device" { print $1 }')
+  count=$(printf '%s\n' "$serials" | grep -c . || true)
+  [ "$count" -eq 1 ] || die "$count devices on adb; connect only the A71 (expected $device_serial)"
+  serial=$(printf '%s\n' "$serials" | head -1)
+  [ "$serial" = "$device_serial" ] || die "adb device $serial is not the A71 ($device_serial)"
+
+  # A serial number is not proof on its own: this refuses any handset whose
+  # model or partition table does not match the board the image was built for.
+  local model part
+  model=$(adb shell getprop ro.product.device | tr -d '\r')
+  [ "$model" = "a71" ] || die "ro.product.device is '$model', not a71; refusing to touch $serial"
+  part=$(adb shell 'readlink -f /dev/block/by-name/boot' | tr -d '\r')
+  case $part in
+    */by-name/boot|/dev/block/sd*|/dev/block/mmcblk0p*) ;;
+    *) die "boot partition resolves to '$part'; refusing to write it" ;;
+  esac
+  boot_part=$part
 }
 
 flash() {
@@ -48,6 +69,16 @@ flash() {
   img=$(ls -1 "$unixnu"/out/a71/*/a71/boot/boot.img | tail -1)
   size=$(stat -c %s "$img")
   [ "$size" -le "$part_bytes" ] || die "image $size exceeds boot partition $part_bytes"
+
+  # The partition has to be at least as large as what is written, otherwise dd
+  # would spill into whatever follows it on the disk.
+  local blocks
+  blocks=$(adb shell "blockdev --getsize64 $boot_part 2>/dev/null || cat /sys/class/block/$(basename "$boot_part")/size 2>/dev/null" | tr -d '\r')
+  case $blocks in
+    ''|*[!0-9]*) die "cannot read the size of $boot_part" ;;
+  esac
+  [ "$blocks" -ge "$part_bytes" ] || [ "$blocks" -ge "$(($size))" ] \
+    || die "$boot_part is $blocks bytes, image is $size"
 
   adb push "$img" "$tmp_img" >/dev/null
   adb shell "dd if=$tmp_img of=$boot_part bs=1M; sync"
