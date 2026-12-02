@@ -1,0 +1,143 @@
+# The Darwin root on the phone's flash
+
+What the A71 needs so the kernel can mount the Darwin root from `userdata`, and what it costs.
+Nothing here has been done to the phone.
+
+## The short version
+
+`userdata` is the only partition big enough. Making it the port's `darwin` means three things that
+cannot be undone by a reboot:
+
+1. **All Android data on it is destroyed.** The APFS image is written over the start of the
+   partition; Android's own file system goes with it.
+2. **The GPT entry is renamed `userdata` -> `darwin`.** Android finds its data by that name, so
+   Android will not boot normally until the name is put back *and* the partition is formatted again
+   (TWRP "Format Data", or a stock firmware flash). Android's `/data` cannot be recovered from the
+   APFS image.
+3. **A stock firmware flash or a full `userdata` format is the way back**, not a settings reset.
+
+Everything else on the phone (boot, system, vendor, the other 57 backed-up partitions) is untouched.
+Take the GPT backup below before any write, and do not start unless the phone's `boot` backup is
+restorable.
+
+## The facts, as read from the phone
+
+TWRP, 2026-12-02, serial RZ8N71R3BSA:
+
+| | |
+| --- | --- |
+| block device | `/dev/block/sda32`, `/dev/block/by-name/userdata` |
+| first LBA (512 B sectors) | 19,802,112 |
+| sectors | 229,947,128 |
+| bytes | 117,732,929,536 (109.6 GiB) |
+| first 4 KiB block of the partition | 2,475,264 |
+| last 4 KiB block of the partition | 31,218,654 |
+| block count (4 KiB) | 28,743,391 |
+
+The board file wants the 4 KiB numbers, because that is the block size the loader and the kernel
+use for the flash.
+
+## The image
+
+`/home/signalss/oneios-s25/OneiOS/inputs/20F66/096-04088-077.dmg.raw`
+
+- iOS 16.5 (20F66) root, APFS container, magic `NXSB` at offset 32, block size 4096.
+- 5,628,755,968 bytes = 1,374,208 blocks of 4096, exactly.
+- It starts at block 0 of `darwin`; the Darwin data volume and the cryptexes go behind it, so the
+  first block a write may reach is at least 1,374,209 of the partition.
+
+Check it again before writing (the magic is the only cheap proof that it is the right file):
+
+```sh
+python3 - <<'EOF'
+d = open('/home/signalss/oneios-s25/OneiOS/inputs/20F66/096-04088-077.dmg.raw', 'rb').read(64)
+assert d[32:36] == b'NXSB', d[32:36]
+assert int.from_bytes(d[36:40], 'little') == 4096
+print('APFS, 4096-byte blocks')
+EOF
+```
+
+## 1. Back up the partition table (phone, TWRP)
+
+```sh
+adb shell 'sgdisk --backup=/tmp/sda-gpt.bin /dev/block/sda && sgdisk --print /dev/block/sda'
+adb pull /tmp/sda-gpt.bin /home/signalss/a71/artifacts/android/partitions/sda-gpt-$(date +%Y%m%d).bin
+```
+
+Keep that file: it restores both GPT copies and both sets of GUIDs.
+
+The same command prints the **type GUID** and **unique GUID** of partition 32. Write them into
+`hakios/arch/arm64/boot/dts/a71/board.dts` (the `storage { }` section), for example:
+
+```dts
+storage {
+    type_guid   = "00000000-0000-0000-0000-000000000000"; // sgdisk: partition 32, "Partition GUID code"
+    unique_guid = "00000000-0000-0000-0000-000000000000"; // sgdisk: partition 32, "Partition unique GUID"
+    first_lba   = <2475264>;    // sgdisk: First sector / 8
+    last_lba    = <31218654>;   // sgdisk: Last sector / 8
+    write_first = <1375000>;    // the root image ends at 1374208; keep a margin
+};
+```
+
+`write_first` is a block of the partition, and the loader refuses every write before it. It must
+stay past the last block of the image (and of anything else the computer writes).
+
+## 2. Rename the GPT entry (phone, TWRP)
+
+```sh
+adb shell 'sgdisk --change-name=32:darwin /dev/block/sda && sgdisk --print /dev/block/sda | sed -n "1,8p"'
+adb shell 'ls -l /dev/block/by-name/darwin'
+```
+
+From this point Android's `/data` is not found by name. That is expected; it is also why nothing
+else may rely on `by-name/userdata` until the name is put back.
+
+## 3. Write the APFS image (phone, TWRP)
+
+Stream it, do not stage it on the phone (TWRP's `/tmp` is RAM):
+
+```sh
+adb shell 'dd of=/dev/block/by-name/darwin bs=4M conv=fsync' \
+    < /home/signalss/oneios-s25/OneiOS/inputs/20F66/096-04088-077.dmg.raw
+```
+
+Then read the first 4 MiB back and compare:
+
+```sh
+adb shell 'dd if=/dev/block/by-name/darwin bs=4096 count=1024 2>/dev/null' | sha256sum
+head -c 4194304 /home/signalss/oneios-s25/OneiOS/inputs/20F66/096-04088-077.dmg.raw | sha256sum
+```
+
+The two hashes must be equal before the phone is booted.
+
+## 4. Boot arguments
+
+The loader lists the partitions, then the kernel mounts the container:
+
+```
+ufs=2 rootdev=disk0 -v
+```
+
+- `ufs=2` makes the loader read the flash for the kernel and hand it the shared page
+  (`ufs_shared_pa=` is added by the loader itself).
+- `rootdev=disk0` is the IOMedia HakiOS publishes for the partition named `darwin`
+  (`drivers/board/ufs.c`, `hakios_media_publish`), so APFS becomes the root.
+- `apfs_root_c=0` and `apfs_root_v=N` only if the first container's first volume with a root
+  directory is not the one to mount.
+
+`ufs_native=1` can be added once the loader path works: it reads through the kernel's own UFS
+driver instead, with the loader only enumerating.
+
+## 5. Putting Android back
+
+```sh
+adb shell 'sgdisk --change-name=32:userdata /dev/block/sda'
+```
+
+Then format the partition again (TWRP "Format Data", which recreates ext4/f2fs), or flash the stock
+firmware. The GPT backup from step 1 restores the table if anything else went wrong.
+
+## Why not the microSD slot
+
+The slot is slower than the phone's UFS, and the user asked not to use it. The root must come from
+the phone's own storage.
