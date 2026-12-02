@@ -16,7 +16,7 @@ Date: 2026-12-03. Device: SM-A715F, serial RZ8N71R3BSA.
 | Panel XML | `python3 scripts/verify.py panel --dtb artifacts/android/hw/live.dts --node ss_dsi_panel_S6E3FA9_AMB667UM06_FHD --xml Panel_ss_a71_S6E3FA9_fhd_cmd.xml --ref .../Panel_ss_ea_f10_fhd_cmd.xml` | `44 elements match the reference panel`, `verdict: ok` |
 | Firmware volume, main | `python3 scripts/verify.py fw --uefi ../uefi` | `listed: 75, disabled: 1`, `verdict: ok` |
 | Firmware volume, `ufsdxe-test` | same | `listed: 76, disabled: 0`, `verdict: ok` |
-| Boot image | `python3 scripts/verify.py bootimg --image .../boot.img --fd .../SILICIUM_UEFI.fd` | `verdict: ok` |
+| Boot image | `python3 scripts/verify.py bootimg --image .../boot.img --fd .../SILICIUM_UEFI.fd` | `verdict: ok` against the FD of that image (`dfe5…`); it fails against a rebuilt FD by design, so rerun it on the new boot image |
 | HakiOS kernel build | `kernel/build.sh -j6` | `built kernel at .../DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837` |
 | HakiOS image | `make image DEVICE=a71 DEFCONFIG=phone_ufs` | `build/images/a71/a71.payload`, command line ends `ufs=2` |
 
