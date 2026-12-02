@@ -14,7 +14,8 @@ Date: 2026-12-03. Device: SM-A715F, serial RZ8N71R3BSA.
 | UniXNU DTS vs live tree | `python3 scripts/verify.py dts --dtb tmp/live.dts` | `checked 13 own nodes, 379 live units`, `verdict: ok` |
 | Memory map | `python3 scripts/verify.py map --xbl artifacts/android/BL/xbl.elf --dtb artifacts/android/hw/live.dtb` | `xbl descriptors: 65, map descriptors: 69`, `verdict: ok` |
 | Panel XML | `python3 scripts/verify.py panel --dtb artifacts/android/hw/live.dts --node ss_dsi_panel_S6E3FA9_AMB667UM06_FHD --xml Panel_ss_a71_S6E3FA9_fhd_cmd.xml --ref .../Panel_ss_ea_f10_fhd_cmd.xml` | `44 elements match the reference panel`, `verdict: ok` |
-| Firmware volume | `python3 scripts/verify.py fw --uefi uefi` | `listed: 75, disabled: 1`, `verdict: ok` |
+| Firmware volume, main | `python3 scripts/verify.py fw --uefi ../uefi` | `listed: 75, disabled: 1`, `verdict: ok` |
+| Firmware volume, `ufsdxe-test` | same | `listed: 76, disabled: 0`, `verdict: ok` |
 | Boot image | `python3 scripts/verify.py bootimg --image .../boot.img --fd .../SILICIUM_UEFI.fd` | `verdict: ok` |
 | HakiOS kernel build | `kernel/build.sh -j6` | `built kernel at .../DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837` |
 | HakiOS image | `make image DEVICE=a71` | `build/images/a71/a71.payload` |
@@ -27,6 +28,49 @@ sha256 prefix `451e5946f841fab9` for the three boot images, and `stock-boot.dtb`
 decompiles to the same nodes (the file has 173 bytes of trailing pad). The
 LineageOS boot image is a locally built `Linux version 4.14.336` kernel. So one
 DTS check covers both the stock ROM and LineageOS.
+
+## The UFSDxe binary
+
+`UFSDxe.inf` names `UFSDxe.patched.efi` (sha256 `84d07d59...b2d3`), not the
+1.1 MB `UFSDxe.efi` / `UFSDxe.patched.efi_phoenix`. In that file the UFS IOMMU
+create at RVA `0x2488` is `mov w0,#0; ret` (`00008052c0035fd6`); the function
+body from `0x2490` to `0x25d8` has no caller or data reference. The two other
+create callers (`0x2ca4`, `0x31b8`) are the only references to the stub. The
+same `.patched.efi` naming and shape exists in `dbins2/a52q`, so this is the
+Samsung-patched build that ships with the binaries, not a local edit.
+
+Consequence: the attempt-5 reset at `Loading driver ... UFSDxe` cannot be
+explained by the domain create. The test firmware with `UFSDxe` enabled uses
+this exact file: the extracted FFS section
+`0D35CD8E-...SEC2.1.pe32` contains the stub at its `.text` offset `0x248c`.
+
+| Build | Sha256 |
+| --- | --- |
+| `SILICIUM_UEFI.fd`, main (UFSDxe out) | `dfe5bd47c9c0a920f165c7faa78d983c2af5142b2792f51d94d32dc3f6952758` |
+| `FVMAIN.Fv`, main | `7fac1542923c6377973ae74615a0dcaf33f13db702d346e1a45a71f373557397` |
+| `SILICIUM_UEFI.fd`, `ufsdxe-test` | `1382f826194abb82755fcfc6be4dadf29925f7e464d76132cdabb26f0d6ebf04` |
+| `FVMAIN.Fv`, `ufsdxe-test` | `d5e424426d3249b376c070c51332d8414b8ab5af58dab57e0eab7053c1165a1d` |
+
+The main build's `.fd` and `FVMAIN.Fv` are kept under `artifacts/firmware/`
+with their hashes; the test build is rebuilt by `./unixnu build firmware` on
+`ufsdxe-test`.
+
+## Values audited against the live tree
+
+Matched, nothing to change: `platform { io-base, io-size }`, the SPMI window and
+`ee 0`, the two TSENS blocks (`0xc263000`, `0xc265000`), the UFS host base
+(`0x1d84000`), and the PON/volume key IDs.
+
+Corrected: the commented `adsp { }` block in `board.dts` carried the stock-boot
+region `0x95700000+0x1e00000`, but the bootloader relocates it; the live tree
+has `0x97f00000+0x2800000`. The block stays disabled.
+
+Not wired, and why: GPU (HakiOS `adreno.c` is A660; the A71 is Adreno 618), touch
+(two enabled nodes in the live tree, `st,fts` and `sec,sec_ts`; HakiOS has
+neither driver), mic/codec (reset is LPASS LPI GPIO24, not a TLMM pin), speaker
+(TAS2562, HakiOS has AW88261), haptic (PM6150 LDO, HakiOS has AW86927), camera
+(different PMIC rails and sensors), Wi-Fi (WCN3990 `icnss`, HakiOS has
+`icnss2`), CPU frequency (OSM block exists but is unproven on SM7150).
 
 ## Values changed in this pass
 
