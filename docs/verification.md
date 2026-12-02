@@ -95,6 +95,25 @@ neither driver), mic/codec (reset is LPASS LPI GPIO24, not a TLMM pin), speaker
 The payload manifest names the same kernel hash, so the payload carries this
 build. It has not been flashed.
 
+## When the phone is back
+
+1. `adb devices` / `fastboot devices`: the serial must be `RZ8N71R3BSA`. If it
+   says `RFCYA09Y8GE`, that is the other phone; stop.
+2. In TWRP, `sgdisk --backup=/tmp/sda-gpt.bin /dev/block/sda` and pull it, then
+   `sgdisk --print` to record partition 32's GUIDs (still missing from
+   `docs/darwin-root.md`).
+3. Back up `boot` again if the image on it changed since
+   `artifacts/android/partitions/boot-hakios-old-20261203.img`.
+4. The `ufsdxe-test` firmware needs a boot image; build it from that branch
+   (`./unixnu bootimg --uefi ../uefi -D ../UniXNU-a71`) only after the user
+   confirms the flash. It writes `boot` only.
+5. Watch the boot. Success is: the EDK2 log passes `Loading driver ...
+   UFSDxe`, prints `ufs: ... partitions of the phone's storage`, and the HakiOS
+   loader reports the partition list. Failure is a reset whose last logged line
+   is the evidence to save.
+6. Once a UFS block device exists, `logfs` becomes writable and later panics
+   survive in it; check that before relying on a camera capture.
+
 ## Not verified
 
 - The DCS backlight path: the register offsets are from the stock kernel, but
