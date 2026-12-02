@@ -165,6 +165,11 @@ is right but ABL did not patch the initrd pair into the copy SEC received).
 
 ## Display
 
+The path the port actually boots (HakiOS) does not use the UniXNU display stack:
+the loader takes the framebuffer the bootloader set up and draws the text
+console on it, and on 2026-12-02 the console filled the 1080x2400 panel. What
+follows describes the UniXNU `DisplayDxe` path, which is still unused.
+
 Panel `S6E3FA9_AMB667UM06_FHD`, 1080x2400, from
 `msm_drm.dsi_display0=ss_dsi_panel_S6E3FA9_AMB667UM06_FHD:` and
 `lcd_id=0xC14400`. The bootloader tree marks it `dsi_cmd_mode`, so the panel
