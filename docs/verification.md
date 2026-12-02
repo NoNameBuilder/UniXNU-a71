@@ -122,6 +122,25 @@ build. It has not been flashed.
 6. Once a UFS block device exists, `logfs` becomes writable and later panics
    survive in it; check that before relying on a camera capture.
 
+## What a normal boot writes
+
+One write path exists on every boot and none of it is a boot partition: the
+loader saves its own log, and the last kernel log at `KERNEL_LOG_OFFSET`, to
+the partition named `logfs` on this phone (`logdump` on the other boards; both
+names are now tried). It is a dedicated 8 MiB partition and it is written from
+its first block, inside its own bounds. With both names absent nothing is
+written and the kernel log goes to the console instead.
+
+That write is now behind the same check as the main log: the loader looks at
+the UFS controller's transfer list first and writes nothing, panic log
+included, when the kernel's own list is still in it. Before this pass the
+panic-log write ahead of that check; this pass moved it, and the host test now covers it.
+
+Nothing else can write without a deliberate key: with no `storage { }` in the
+board file the loader refuses every write from the kernel (`ufs_write=1`), and
+the kernel's own driver has no enabled write window either. `userdata` is not
+touched by a boot.
+
 ## Not verified
 
 - The DCS backlight path: the register offsets are from the stock kernel, but
