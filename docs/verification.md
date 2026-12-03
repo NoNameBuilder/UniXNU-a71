@@ -111,10 +111,10 @@ left in the FV rather than removed untested.
 
 | File | Value | Source |
 | --- | --- | --- |
-| `hakios/.../a71/soc.dtsi` | `gcc-disp-ahb-cbcr = <0x00b00c>` | 4.14 `drivers/clk/qcom/gcc-sdmmagpie.c:1467` (the live tree's GCC is `qcom,gcc-sdmmagpie`); the driver sources are not in this workspace, so these three clock offsets are not machine-checked here |
-| `hakios/.../a71/soc.dtsi` | `dispcc-mdss-gdscr = <0x003000>` | mainline `dispcc-sm7150.c:893`, same SoC; 4.14 keeps the GDSC in the display driver (not in this workspace) |
-| `hakios/.../a71/soc.dtsi` | `dispcc-mdss-ahb-cbcr = <0x002080>` | 4.14 `dispcc-sdmmagpie.c:577` and mainline `dispcc-sm7150.c:451` (not in this workspace) |
-| `hakios/.../a71/board.dts` | backlight `dcs`, command, `min 1`, `max 0x1a9`, 2 bytes, lsb-first | live `ss_dsi_panel_S6E3FA9_AMB667UM06_FHD`: `bl_ctrl_dcs`, `dsi_cmd_mode`, `bl-min-level 1`, `bl-max-level 0x1a9`, no `bl-inverted-dbv` |
+| `hakios/.../a71/soc.dtsi` | `gcc-disp-ahb-cbcr = <0x00b00c>` | vendor kernel `drivers/clk/qcom/gcc-sdmmagpie.c:1467` (`gcc_disp_ahb_clk`, `.halt_reg` at 1468); the live tree's GCC is `qcom,gcc-sdmmagpie` |
+| `hakios/.../a71/soc.dtsi` | `dispcc-mdss-gdscr = <0x003000>` | mainline `dispcc-sm7150.c:893`, same SoC; 4.14 keeps the GDSC in the display driver, so the vendor tree does not corroborate it |
+| `hakios/.../a71/soc.dtsi` | `dispcc-mdss-ahb-cbcr = <0x002080>` | vendor kernel `drivers/clk/qcom/dispcc-sdmmagpie.c:577` (`disp_cc_mdss_ahb_clk`, `.halt_reg` at 578); mainline has it too |
+| `hakios/.../a71/board.dts` | backlight `dcs`, command, `min 1`, `max 0x1a9`, 2 bytes, msb-first | live `ss_dsi_panel_S6E3FA9_AMB667UM06_FHD`: `bl_ctrl_dcs`, `dsi_cmd_mode`, `bl-min-level 1`, `bl-max-level 0x1a9`; the vendor panel driver writes 0x51 high byte first, and the value it writes is a gamma code, not the raw level (see the cross-check in `hardware-baseline.md`) |
 | `UniXNU-a71/dts/a71.dts` | exported DRAM ends at `0x1FCB00000` (`0xA2B00000`+`0x15A000000`) | live second bank `0x140000000`+`0xBCB00000`; XBL `DRAM Above Kernel` length |
 | `UniXNU-a71/socs/sm7150/dts/sm7150.dtsi` | timer PPIs `1,2,3,0`; file carries flag `0xff08`, live tree `0xf08` | live tree; the node is `status = "disabled"` and inventory only |
 | same | UART compatible `qcom,msm-geni-console` | stock boot DTB |
