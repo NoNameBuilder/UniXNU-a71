@@ -134,8 +134,8 @@ the archived copy, not a reproducible build; rebuild and compare FVMAIN with
 
 | File | Size | sha256 |
 | --- | --- | --- |
-| HakiOS kernel `mach.development.bcm2837` | 18,420,656 | `bfde3749f936c98591a135fedb91b8b20aba6ac5e03245a4dee56430a88b4aa1` |
-| HakiOS payload `a71.payload`, `ufs=2` | 18,512,568 | `99d4f51f32acb1768cf678e1c6f96caac3528908214b555d30e64ff294b2b663` |
+| HakiOS kernel `mach.development.bcm2837` | 18,421,816 | `c8342ed44f777a58e2ab7fe8c03b780aceac8ee78ebf1748eb469feb81a34ac0` |
+| HakiOS payload `a71.payload`, `ufs=2` | 18,513,736 | `718fadd827736f0bf9fcb21e7a11f344bd990a723c5c640faca381081cb2b54c` |
 | HakiOS loader `loader.efi` inside it | 91,648 | `d3153a14f19ddf67f3c5e1252cc06ec11705d362833e1b5e708b11d2e97035dc` |
 | HakiOS payload before it | 18,512,552 | `6baa6d8cf1d52570952725994e19e1cf5d81a739d3d3a79758c1ba751d9a0873` (kept at `a71/artifacts/a71-payload-pre-ufs.payload`) |
 
