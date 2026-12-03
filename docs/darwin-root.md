@@ -116,7 +116,9 @@ adb shell 'sgdisk --backup=/tmp/sda-gpt.bin /dev/block/sda && sgdisk --print /de
 adb pull /tmp/sda-gpt.bin /home/signalss/a71/artifacts/android/partitions/sda-gpt-$(date +%Y%m%d).bin
 ```
 
-Keep that file: it restores both GPT copies and both sets of GUIDs.
+Keep that file: it restores both GPT copies and both sets of GUIDs. The 2026-12-03 copy, with the
+raw head and tail and the partition-32 GUIDs, is in
+`artifacts/android/partitions/gpt-20261203/` (`MANIFEST.txt` has the hashes).
 
 If `sgdisk` is missing from the recovery, the same two copies can be saved raw, and they are what a
 restore would write back (nothing here writes while saving):
@@ -131,16 +133,18 @@ A restore from those (only if the table is actually broken) is `dd if=sda-gpt-he
 of=/dev/block/sda bs=512 count=34 conv=fsync` and the tail at `skip=$((SZ-33))`; the partition
 entries inside them already carry the names and GUIDs as of the backup.
 
-The same command prints the **type GUID** and **unique GUID** of partition 32. The board file has no
+The same command prints the **type GUID** and **unique GUID** of partition 32. Both were read on
+2026-12-03 and are `1B81E7E6-F50D-419B-A739-2AEEF8DA3335` (the port's A71 uses the same value for
+both; `artifacts/android/partitions/gpt-20261203/partition-32.txt`). The board file has no
 `storage { }` node yet; add one at the top level of
-`hakios/arch/arm64/boot/dts/a71/board.dts` with those values, for example:
+`hakios/arch/arm64/boot/dts/a71/board.dts` with those values:
 
 ```dts
 storage {
-    type_guid   = "00000000-0000-0000-0000-000000000000"; // sgdisk: partition 32, "Partition GUID code"
-    unique_guid = "00000000-0000-0000-0000-000000000000"; // sgdisk: partition 32, "Partition unique GUID"
-    first_lba   = <2475264>;    // sgdisk: First sector / 8
-    last_lba    = <31218654>;   // sgdisk: Last sector / 8
+    type_guid   = "1B81E7E6-F50D-419B-A739-2AEEF8DA3335"; // sgdisk: partition 32, "Partition GUID code"
+    unique_guid = "1B81E7E6-F50D-419B-A739-2AEEF8DA3335"; // sgdisk: partition 32, "Partition unique GUID"
+    first_lba   = <2475264>;    // sgdisk: First sector (4096-byte sectors)
+    last_lba    = <31218654>;   // sgdisk: Last sector
     write_first = <1375000>;    // the root image ends at 1374208; keep a margin
 };
 ```

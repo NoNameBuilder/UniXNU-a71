@@ -26,6 +26,10 @@ if not (UEFI / 'Resources/Scripts/mkbootimg.py').is_file():
 
 shutil.copytree(SOURCE, TARGET, dirs_exist_ok=True)
 shutil.copyfile(CONFIG, UEFI / 'Resources/Configs/a71.toml')
+# Device prebuilt binaries (the A71's own UFSDxe; see its README).
+BINARIES = DEVICE / 'uefi' / 'Binaries' / 'a71'
+if BINARIES.is_dir():
+    shutil.copytree(BINARIES, UEFI / 'Binaries' / 'a71', dirs_exist_ok=True)
 print(f'a71Pkg -> {TARGET}')
 
 

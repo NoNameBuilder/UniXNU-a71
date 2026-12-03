@@ -32,11 +32,9 @@ APRIORI DXE {
   INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
 
   INF Binaries/phoenix/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
-  # UFSDxe is back for one test: the phoenix binary in this tree has the UFS IOMMU
-  # domain create stubbed out (RVA 0x2488 is `mov w0,#0; ret`), and EnableUfsIOC /
-  # UfsSmmuConfigForOtherBootDev are 0, so nothing here programs an SMMU domain.
-  # If it still resets with TZBSP_ERR_FATAL_SMMU_FAULT, the fault is not that create.
-  INF Binaries/phoenix/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
+  # The A71's own UFSDxe (stock XBL DXE volume). The phoenix binary in this tree
+  # resets the phone with TZBSP_ERR_FATAL_SMMU_FAULT as its entry point runs.
+  INF Binaries/a71/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
 
   INF FatPkg/EnhancedFatDxe/Fat.inf
 

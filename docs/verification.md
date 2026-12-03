@@ -20,7 +20,7 @@ workspace root.
 | UniXNU DTS vs live tree | `python3 scripts/verify.py dts --dtb ../artifacts/android/hw/live.dts` | `checked 13 own nodes, 379 live units`, `verdict: ok` |
 | Memory map | `python3 scripts/verify.py map --xbl artifacts/android/BL/xbl.elf --dtb artifacts/android/hw/live.dtb` | `xbl descriptors: 65, map descriptors: 69`, `verdict: ok` |
 | Panel XML | `python3 scripts/verify.py panel --dtb artifacts/android/hw/live.dts --node ss_dsi_panel_S6E3FA9_AMB667UM06_FHD --xml Panel_ss_a71_S6E3FA9_fhd_cmd.xml --ref .../Panel_ss_ea_f10_fhd_cmd.xml` | `44 elements match the reference panel`, `verdict: ok` |
-| Firmware volume | `python3 scripts/verify.py fw --uefi ../uefi` | checkout `hakios-a71`: `listed: 75, disabled: 1`; checkout `ufsdxe-test`: `listed: 76, disabled: 0`; `verdict: ok` on both, and the copy in `artifacts/firmware/` says which is which |
+| Firmware volume | `python3 scripts/verify.py fw --uefi ../uefi` | `listed: 76, disabled: 0`, `verdict: ok`. The check now also fails unless the FV's `UFSDxe` PE32 byte-for-byte equals `uefi/Binaries/a71/QcomPkg/Drivers/UFSDxe/UFSDxe.efi` (verified to reject the phoenix file by swapping it in: exit 1, `FAIL UFSDxe in the FV is not the stock A71 binary`) |
 | SEC entry | `python3 scripts/verify.py sec --efi ../uefi/Build/a71Pkg/DEBUG_CLANGPDB/AARCH64/Sec.efi` | `ok SEC entry passes its argument in x0`, `verdict: ok` (the argument is the Sec image, not the FD) |
 | Boot image | `scripts/boot-test.sh flash` (firmware, then `./unixnu bootimg --uefi ../uefi -D ../UniXNU-a71`, then `adb shell dd`) | 2026-12-03, `ufsdxe-test`: `boot.img` 8,818,688 bytes, `2000e4ec37938353de8be02d54c93553970090888278cc6295c5e9a385336ea6`; its FD `dcf4ac0c05d1caf2`; `fw`, `sec`, `fd` and `bootimg` all `verdict: ok`; written to `boot` and the readback matched (`7b6eae79becd5fe7cecc6f197eaa9de7`) |
 | HakiOS kernel build | `kernel/build.sh -j6` | `built kernel at .../DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837` |
@@ -54,30 +54,59 @@ DTS check covers both the stock ROM and LineageOS.
 
 ## The UFSDxe binary
 
-`UFSDxe.inf` names `UFSDxe.patched.efi` (sha256 `84d07d59...b2d3`), not the
-1.1 MB `UFSDxe.efi` / `UFSDxe.patched.efi_phoenix`. In that file the UFS IOMMU
-create at RVA `0x2488` is `mov w0,#0; ret` (`00008052c0035fd6`); the function
-body from `0x2490` to `0x25d8` has no caller or data reference. The two other
-create callers (`0x2ca4`, `0x31b8`) are the only references to the stub. The
-same `.patched.efi` naming exists in `dbins2/a52q`, with its own stub at
-`0x3520`; both are Samsung-patched builds that ship with the binaries, not
-local edits.
+The board uses the phone's own driver, extracted from the stock `xbl.img` DXE
+firmware volume:
 
-Consequence: the attempt-5 reset at `Loading driver ... UFSDxe` cannot be
-explained by the domain create. The test firmware with `UFSDxe` enabled uses
-this exact file: the extracted FFS section
-`0D35CD8E-...SEC2.1.pe32` contains the stub at its `.text` offset `0x2488`.
+| | |
+| --- | --- |
+| Source | `artifacts/android/partitions/full-20261202/xbl.img`, gzip GUIDed section, inner DXE FV |
+| FFS file | `0D35CD8E-97EA-4F9A-96AF-0F0D89F76567` (`UFSDxe.efi`, `UFSDxe.depex`) |
+| PE | 114,688 bytes, sha256 `064d4a6b9c5c28cba54082533be379049261a2a3e3812febd55802c46a038778` |
+| DEPEX | `02 d0c7e5f4 39d2 cb47 aacd 7f66ef763238 08`, i.e. `PUSH f4e5c7d0-d239-47cb-aacd-7f66ef763238; END` — `gEfiSMEMProtocolGuid`, not a UFS protocol (the on-disk bytes are little-endian) |
+
+`scripts/extract-stock-ufsdxe.py` reproduces it from the stock image. The
+extracted bytes were checked against the built `FVMAIN.Fv` FFS section: same
+sha256, and the rebuilt DEPEX section is 22 bytes on disk (18-byte expression
+plus header).
+
+The DEPEX is satisfied without a new driver. `SmemDxe` (FFS GUID
+`F541D663-4A48-40AA-AABF-FF158CCAE34C`) installs `gEfiSMEMProtocolGuid` with
+`InstallMultipleProtocolInterfaces` at PE RVA `0x12b8`-`0x12d4`; its own DEPEX
+is `TRUE`. In the built FV's APRIORI file it is entry 10 and UFSDxe entry 28,
+so the protocol exists when UFSDxe dispatches. `scripts/verify.py fw` already
+fails if `SmemDxe` leaves the list.
+
+The phoenix (SM8250) `UFSDxe.patched.efi` (sha256 `84d07d59...b2d3`) is not
+used. Its IOMMU create at RVA `0x2488` is already `mov w0,#0; ret`
+(`00008052c0035fd6`), so the attempt-5 `TZBSP_ERR_FATAL_SMMU_FAULT` was not
+that create; it is the phoenix SoC configuration running on SM6150. The
+2026-12-03 test boot with that file ended at `Loading driver ... UFSDxe.efi`
+(two `ProtectUefiImage`/SMMU records in the saved `sec_log`) and then reset.
+Full evidence: `artifacts/android/uefdxe-attempt-20261203/`.
+
+### What the factory log proves
+
+`logfs.img` from the same attempt holds one `UEFILOG1.TXT` (32 KiB, no NULs)
+and 24 files under `SMD/`. Every timestamp is 2020-06-16 or earlier, and the
+text says `UEFI Ver : 5.0.200617`, `Boot Cycle : 1`, `VB2 ... boot state is:
+green`, `unlocked 0 times`. The phone is `orange`/`ulcnt=1` now, so this is
+pre-unlock factory residue, not a record of the test boot. The 2024 stock ABL
+also logs `BDS: LogFs sync skipped, Unsupported`; the factory image never
+synced, and the Mu build's `EnableLogFsSyncInRetail=1` did not get far enough
+to write. So absence of a test-boot log in `logfs` is expected and does not
+contradict the `sec_log` SMMU fault.
 
 | Build | Sha256 |
 | --- | --- |
+| `FVMAIN.Fv` with the stock driver | `027b58040a932329` (prefix; full hash in the boot-image row below) |
+| `SILICIUM_UEFI.fd` with the stock driver | `6c99a76d5780bf66d87c2efe9b5a5f986054bf8e944948c5b5f51ed6e289084b` |
+| `boot.img` with the stock driver | `ee378706a8beaa501d9eb8c6ccc5178216e8f8f3f5eedd97b16c52c985831821`, 8,814,592 bytes |
 | `SILICIUM_UEFI.fd`, main (UFSDxe out) | `8836f6e470c5d0d3ff205f07bad83f930dddcecd2559fa9a5097acc91bbab025` |
-| `FVMAIN.Fv`, main | `747b08693f5e408f72435302ecd7e48a55744306a093d8cc61cc5540969cf315` |
-| `SILICIUM_UEFI.fd`, `ufsdxe-test` | `31f920b9fa4dec44c9fd05262cdb256233cd861af662b0d4ad1dd5ceec034515` |
-| `FVMAIN.Fv`, `ufsdxe-test` | `82dd5d86a7786eebd6b0dc2b3bd787685c9e7e3f4e6fcffc4b1e2973b0e1e1b1` |
+| `SILICIUM_UEFI.fd`, phoenix test | `31f920b9fa4dec44c9fd05262cdb256233cd861af662b0d4ad1dd5ceec034515` |
+| `FVMAIN.Fv`, phoenix test | `82dd5d86a7786eebd6b0dc2b3bd787685c9e7e3f4e6fcffc4b1e2973b0e1e1b1` |
 
-The main build's `.fd` and `FVMAIN.Fv` are kept under `artifacts/firmware/`
-with their hashes; the test build is rebuilt by `./unixnu build firmware` on
-`ufsdxe-test`.
+`fw` reports `listed: 76, disabled: 0`; `sec`, `fd` and `bootimg` all return
+`verdict: ok` for this build. It has not been flashed.
 
 ## Values audited against the live tree
 

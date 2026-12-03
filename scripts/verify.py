@@ -238,6 +238,39 @@ def cmd_fw(args) -> int:
             print(f"pil cfg: [AUTO] {len(auto)}, [RETAIL] {len(retail)} image(s), "
                   f"{len(sections)} sections, device copy embedded")
 
+    # UFSDxe is a device prebuilt, not a rebuilt driver: the phoenix binary of
+    # the same name faults this phone's TZ with TZBSP_ERR_FATAL_SMMU_FAULT. Check
+    # the FFS payload still is the stock A71 extraction.
+    prebuilt = dev / "uefi/Binaries/a71/QcomPkg/Drivers/UFSDxe/UFSDxe.efi"
+    ufs_guid = guid_bytes("0D35CD8E-97EA-4F9A-96AF-0F0D89F76567")
+    if not prebuilt.is_file():
+        print("FAIL the stock UFSDxe prebuilt is missing")
+        missing.append("UFSDxe prebuilt")
+    else:
+        body = None
+        i = blob.find(ufs_guid)
+        while i >= 0 and body is None:
+            size = blob[i + 20] | (blob[i + 21] << 8) | (blob[i + 22] << 16)
+            p, end = i + 24, i + size
+            while p + 4 <= end:
+                raw = int.from_bytes(blob[p:p + 4], "little")
+                kind, n = raw >> 24, raw & 0xFFFFFF
+                if n < 4 or p + n > end:
+                    break
+                if kind == 0x10:
+                    body = blob[p + 4:p + n]
+                    break
+                p += (n + 3) & ~3
+            i = blob.find(ufs_guid, i + 1)
+        if body is None:
+            print("FAIL UFSDxe FFS in the FV has no PE32 section")
+            missing.append("UFSDxe PE")
+        elif body != prebuilt.read_bytes():
+            print("FAIL UFSDxe in the FV is not the stock A71 binary")
+            missing.append("UFSDxe payload")
+        else:
+            print(f"UFSDxe: stock A71 binary, sha256 {hashlib.sha256(body).hexdigest()[:16]}")
+
     print(f"listed: {len(want)}, disabled: {len(banned)}")
     print(f"FD: {fd.stat().st_size} bytes")
     print("verdict: " + ("ok" if not missing and not stale else "mismatch"))

@@ -141,19 +141,23 @@ is the only claim the port needs. Linux supports that: `CONFIG_SCSI_UFS_QCOM=y`,
 no stream-match table, so no SID can be attributed to UFS from it either way;
 the USB3 controller, by contrast, does name one.)
 
-The phoenix `UFSDxe` in this tree (`UFSDxe.patched.efi`, sha256 `84d07d59...`,
-the file `UFSDxe.inf` names) does **not** program a domain: RVA `0x2488`, the
-UFS IOMMU create that the phoenix source calls, is a stub (`mov w0,#0; ret`),
-and its body at `0x2490`-`0x25d8` is unreachable. Nothing references the domain
-handle later: the create's status is used only for the branch. `EnableUfsIOC`
-and `UfsSmmuConfigForOtherBootDev` are 0 in the platform configuration as well.
+### The UFS driver
 
-So the attempt-5 reset at `Loading driver ... UFSDxe` is **not explained by that
-create**; it is either an older binary in that build or a fault from UFS DMA
-itself. A test firmware with `UFSDxe` enabled and the current binary is built
-and has not been flashed. If it still resets with
-`TZBSP_ERR_FATAL_SMMU_FAULT`, the fault is in the DMA path or another module,
-and the next step is the log's last line, not another patch.
+The phoenix (SM8250) `UFSDxe` cannot be used on this phone. The 2026-12-03 test
+firmware passed `Loading driver ... UFSDxe.efi` and the next persistent record
+is the TZ reset reason `TZBSP_ERR_FATAL_SMMU_FAULT`; the screen stayed black
+because `UFSDxe` is in `APRIORI`, before `SimpleFbDxe` and the USB stack. The
+phoenix binary's IOMMU create was already stubbed (`mov w0,#0; ret` at RVA
+`0x2488`), so the fault is in the UFS DMA/controller bring-up, not that create.
+`EnableUfsIOC` and `UfsSmmuConfigForOtherBootDev` are 0 here (the A71's own XBL
+values), and the stock driver works with them.
+
+The board now uses the phone's own driver,
+`uefi/Binaries/a71/QcomPkg/Drivers/UFSDxe/UFSDxe.efi`, taken from the DXE
+volume inside the stock `xbl.img`. Its FFS file GUID is the same
+`0D35CD8E-97EA-4F9A-96AF-0F0D89F76567`; its DEPEX asks for one protocol, which
+the phoenix binary's DEPEX also asked for. `docs/verification.md` has the hash
+and `scripts/extract-stock-ufsdxe.py` rebuilds it from the stock image.
 
 Patched variant naming: `dbins2/a52q/QcomPkg/Drivers/UFSDxe/UFSDxe.patched.efi`
 is also a Samsung-patched build (its IOMMU-create stub is at `0x3520`, a
@@ -206,6 +210,7 @@ Measured with `scripts/verify.py log` on `/proc/last_kmsg` after each flash:
 | Attempt | Stops at | Evidence |
 | --- | --- | --- |
 | 5 | `UFSDxe.e` | 28 drivers loaded, reset `TZBSP_ERR_FATAL_SMMU_FAULT` |
+| 2026-12-03 | `UFSDxe.efi` entry | phoenix binary: `sec_log` ends at its `ProtectUefiImage`, then `TZ OEM_RESET_REASON :: TZBSP_ERR_FATAL_SMMU_FAULT`; black screen, no USB |
 | 6 | `MemoryInitPei` | `"Removed Region (QTEE/TZApps)" ... and "PIL Reserved" Overla` |
 | 7 | `PILDxe` | 2 MiB log: DxeCore up, drivers ran, `pil-abl Failed to read from partition`, `Auto processing of uefipil.cfg failed. Calling target pan` |
 
