@@ -160,6 +160,28 @@ is also a Samsung-patched build (its IOMMU-create stub is at `0x3520`, a
 different function layout), so `.patched.efi` is shipped with these binaries,
 not a local edit.
 
+## Touch controller (SEC Y771)
+
+Samsung's `sec_ts` driver owns the A71's touch controller. HakiOS has a counterpart
+(`hakios/drivers/board/sec_ts.c`, feature `touch-sec-ts`) that reads touches and uploads
+nothing. The node is `sec,sec_ts` at `qupv3_se7_i2c`; stock and LineageOS carry the same
+one (`sm7150-sec-a71-eur-overlay-r07.dts`).
+
+| Item | Value |
+| --- | --- |
+| Bus | `qupv3_se7_i2c`, GENI base `0xA84000` |
+| I2C address | `0x48` |
+| SDA / SCL | TLMM gpio 6 / gpio 7 (`qupv3_se7_i2c_active`, function `qup11`) |
+| Interrupt | TLMM gpio 9 (`sec,irq_gpio`) |
+| AVDD enable | TLMM gpio 56 (`tsp_ldo_avdd`, 3.3 V, active high) |
+| DVDD | PM6150 GPIO 4 (`sec,dvdd_gpio`; SPMI slave 0, peripheral `0xC4`) |
+| Reset | none |
+| Coordinates | 4096 x 4096 (`sec,max_coords`) |
+| Firmware | `tsp_sec/y771_a71_1l.bin`, in the chip's own flash; the vendor driver uploads it only on a version mismatch |
+
+**Note:** the port does not upload firmware, so the chip must already run its own image; a
+chip in boot mode (`0x10`) is reported and not used.
+
 ## PIL configuration
 
 `RawFiles/uefipil.cfg` had the phoenix (SM8250) image regions. The A71's live tree
@@ -313,9 +335,11 @@ device's tree.
 - **Touch**: Samsung SEC Y771, compatible `sec,sec_ts`, I2C `0x48` on the
   `qupv3_se7_i2c` controller (`0xA84000`), IRQ TLMM GPIO 9, DVDD PM6150 GPIO 4,
   AVDD 3.3 V enable GPIO 56, 4096x4096 coordinates, firmware
-  `tsp_sec/y771_a71_1l.bin`. HakiOS has no `sec_ts` driver, so this is the
-  largest unwired block for a daily phone. (The same DT also carries an unused
-  `st,fts@49` node; `a71_defconfig` selects only the SEC driver.)
+  `tsp_sec/y771_a71_1l.bin`. HakiOS now has a driver for it
+  (`hakios/drivers/board/sec_ts.c`, feature `touch-sec-ts`), wired in the board file
+  but run against a model only; see the Touch controller subsection above. (The same
+  DT also carries an unused `st,fts@49` node; `a71_defconfig` selects only the SEC
+  driver.)
 - **UFS**: HC `0x1D84000`+0x3000 and PHY `0x1D87000`; HS-G3 x1; no UFS entry in
   the apps SMMU, matching the port's assumption. The vendor kernel powers five
   rails and `ufs_phy_gdsc` and brings up the PHY; the loader does none of that

@@ -26,6 +26,8 @@ workspace root.
 | HakiOS kernel build | `kernel/build.sh -j6` | `built kernel at .../DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837` |
 | HakiOS image | `make image DEVICE=a71 DEFCONFIG=phone_ufs` | `build/images/a71/a71.payload`, command line ends `ufs=2` |
 | Host test suite | `hakios/workbench/run.sh` | 195 sections ran; the only red is `boards_test.py::test_the_repository_names_no_phone`, because upstream `common` tracks the `redmi-note-10-je` package (not this port's code). One timing-sensitive `touch_ft5x06_test` scenario failed under load; it now waits for two looks and passes 24/24 |
+| SEC Y771 touch driver (host) | `hakios/workbench/touch_sec_ts_test.c` (built and run by `hakios/workbench/run.sh`) | 10 scenarios pass against a model of the chip on the fake I2C bus: boot argument absent, look only, ready and one finger, several fingers, an empty stack, an invalid event, an overflow, the pins the other way round, a chip that stops answering, the bus given back. Not hardware: the chip is a model written from the vendor driver's registers. |
+| SEC Y771 board check | `hakios/tools/boards.py check` | covers the `touch-sec-ts` feature (refused without `touch-i2c { }`, and without `pins { }` and `spmi { }` in the SoC file) and a `dvdd` whose peripheral is not 0xc0 to 0xcf |
 | Mutation checks | the five `workbench/mutate.sh` cases at the end of `run.sh` | 5/5 in the wanted exit codes (the full run stopped at this section, so they were run again by hand) |
 
 ## The vendor kernel
@@ -94,13 +96,14 @@ region `0x95700000+0x1e00000`, but the bootloader relocates it; the live tree
 has `0x97f00000+0x2800000`. The block stays disabled.
 
 Not wired, and why: GPU (HakiOS `adreno.c` is A660; the A71 is Adreno 618),
-touch (the A71's controller is `sec,sec_ts` at i2c `0x48`; `st,fts`, `synaptics`
-and `melfas` in the live tree are unreachable references whose drivers are not
-built, `ist40xx` is disabled; HakiOS has no `sec_ts` driver), mic/codec (reset is
+mic/codec (reset is
 LPASS LPI GPIO24, not a TLMM pin), speaker (TAS2562, HakiOS has AW88261), haptic
 (PM6150 LDO, HakiOS has AW86927), camera (different PMIC rails and sensors),
 Wi-Fi (WCN3990 `icnss`, HakiOS has `icnss2`), CPU frequency (OSM block exists but
-is unproven on SM7150).
+is unproven on SM7150). Touch is wired now: the A71's controller is `sec,sec_ts` at i2c
+`0x48` and the board lists `touch-sec-ts`; `st,fts`, `synaptics` and `melfas` in the
+live tree are unreachable references whose drivers are not built, `ist40xx` is
+disabled, and HakiOS's `drivers/board/sec_ts.c` has only run against a model.
 
 One phoenix driver has no part on this board: `AW8624Dxe` logs
 `[AW8624Dxe]: AW8624EntryPoint enter` and `fwload - ERR - fail!` on every boot. The A71's haptic is a PM6150
@@ -191,8 +194,9 @@ touched by a boot.
   sending 0x51 through the controller needs the phone.
 - Any root device: the firmware still has no UFS block device; see the SMMU
   note in `docs/hardware-baseline.md`.
-- Touch, audio, cameras, Wi-Fi, GPU and thermal: no board section is enabled
-  yet, and none has a hardware result.
+- Touch (SEC Y771: the board lists `touch-sec-ts`, but the driver has only run
+  against a model), audio, cameras, Wi-Fi, GPU and thermal: none has a hardware
+  result.
 - The charger config (`Binaries/phoenix/RawFiles/QcomChargerCfg.cfg`) is already
   the SM7150 file and holds Samsung's own JEITA and voltage values, but which
   `[Platform*]` section the ABL selects is a runtime platform type no host file
