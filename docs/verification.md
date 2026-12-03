@@ -92,6 +92,13 @@ left in the FV rather than removed untested.
 | same | UART compatible `qcom,msm-geni-console` | stock boot DTB |
 | same | UFS `reg` also carries `0x1d90000`+`0x8000` `ufs_ice` | stock boot DTB `reg-names = "ufs_mem", "ufs_ice"` |
 
+Two builds of the same tree are not byte-identical: the only bytes that differ
+are the 8 varying bytes of the CodeView `RSDS` PDB signature one linked driver
+carries (FVMAIN at `0x34966`; the FV itself is otherwise the same, and the outer
+FD then differs only because that FV is compressed). The hashes below identify
+the archived copy, not a reproducible build; rebuild and compare FVMAIN with
+`cmp -l` if that matters.
+
 ## Artifacts
 
 | File | Size | sha256 |
