@@ -151,7 +151,8 @@ written and the kernel log goes to the console instead.
 That write is now behind the same check as the main log: the loader looks at
 the UFS controller's transfer list first and writes nothing, panic log
 included, when the kernel's own list is still in it. Before this pass the
-panic-log write ahead of that check; this pass moved it, and the host test now covers it.
+panic-log write came ahead of that check; this pass moved it behind, and the host
+test covers it.
 
 Nothing else can write without a deliberate key: with no `storage { }` in the
 board file the loader refuses every write from the kernel (`ufs_write=1`), and
