@@ -24,6 +24,20 @@ workspace root.
 | Boot image | `python3 scripts/verify.py bootimg --image .../boot.img --fd .../SILICIUM_UEFI.fd` | `verdict: ok` against the FD of that image (`dfe5…`); it fails against a rebuilt FD by design, so rerun it on the new boot image |
 | HakiOS kernel build | `kernel/build.sh -j6` | `built kernel at .../DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837` |
 | HakiOS image | `make image DEVICE=a71 DEFCONFIG=phone_ufs` | `build/images/a71/a71.payload`, command line ends `ufs=2` |
+| Host test suite | `hakios/workbench/run.sh` | 195 sections ran; the only red is `boards_test.py::test_the_repository_names_no_phone`, because upstream `common` tracks the `redmi-note-10-je` package (not this port's code). One timing-sensitive `touch_ft5x06_test` scenario failed under load; it now waits for two looks and passes 24/24 |
+| Mutation checks | the five `workbench/mutate.sh` cases at the end of `run.sh` | 5/5 in the wanted exit codes (the full run stopped at this section, so they were run again by hand) |
+
+## The vendor kernel
+
+`LineageOS/android_kernel_samsung_a71` (`lineage-23.0`) is the SM7150 source
+this phone ships. It was fetched on 2026-12-03 into
+`a71/reference/sm7150-kernel` (sparse checkout) and used for the second half of
+the hardware audit: panel and backlight, SEC Y771 touch wiring, UFS link and
+rails. Its DTS is `arch/arm64/boot/dts/samsung/sm7150-sec-a71-eur-overlay-r07.dts`
+plus `arch/arm64/boot/dts/qcom/sdmmagpie*.dtsi`; the findings are in
+`docs/hardware-baseline.md`, "Vendor kernel cross-check". The only value the
+audit changed is the backlight byte order (now MSB first); the other findings
+are gaps, not wrong values.
 
 ## LineageOS and stock
 

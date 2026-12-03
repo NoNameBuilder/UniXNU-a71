@@ -123,7 +123,7 @@ them faults. A boot image built after these corrections is still to be run.
 | GIC-500 | `0x17A00000` (GICD), `0x17A60000` (GICR) | PPI 9 | `arm,gic-v3` |
 | Generic timer | system registers | `interrupts = <1 1>`, `<1 2>`, `<1 3>`, `<1 0>` (the live tree; architected PPIs 13/14/11/10) | 19.2 MHz |
 | APSS shared / watchdog | `0x17C00000`, `0x17C10000` | SPI 0 | |
-| UFS host | `0x1D84000` (PHY `0x1D87000`) | SPI 265 | UFS 3.0, 1 lane |
+| UFS host | `0x1D84000` (PHY `0x1D87000`) | SPI 265 | HS-G3, 1 lane (a 2.1-class link, not 3.0: the vendor tree has no G4 rate) |
 | Debug UART (`ttyHS8`) | `0x00A88000` | SPI 355 | GENI, `androidboot.sec_atd.tty=/dev/ttyHS8` |
 | USB3 DRD | `0x0A600000` | | `androidboot.usbcontroller=a600000.dwc3` |
 | MDSS | `0x0AE00000` | | 1080x2400 panel |
@@ -290,6 +290,40 @@ not extracted yet. `a71Pkg` currently uses the SM7150 `phoenix` binaries.
 The vendor firmware blobs for XNU (ADSP, CDSP, modem, GPU microcode, WLAN) live
 on the device under `/vendor/firmware_mnt/image`. `scripts/extract-files.py`
 is **pending**; until it exists `proprietary-files.txt` records the list.
+
+## Vendor kernel cross-check (2026-12-03)
+
+The phone's own kernel source was fetched (`LineageOS/android_kernel_samsung_a71`,
+`lineage-23.0`; sparse checkout at `a71/reference/sm7150-kernel`) and compared
+with the port. It is the SM7150 vendor tree this phone ships, not another
+device's tree.
+
+- **Display**: `S6E3FA9_AMB667UM06` is the panel and is enabled in
+  `a71_defconfig`; the port's command mode, 1080x2400, 4 lanes, 1.2 GHz and
+  0x51/1..425/2-byte backlight match the panel's own dtsi. The port now sends
+  the 0x51 payload high byte first: the vendor driver's `TX_GAMMA_MODE2` writes
+  high then low (`ss_dsi_panel_S6E3FA9_AMB667UM06.c`), and the DCS 0x51 two-byte
+  parameter is big-endian. Two gaps remain: the vendor value is a per-level
+  gamma code from `samsung,gamma_mode2_candela_map_table_revA` (level 1 -> 6,
+  level 255 -> 1023), not the raw level, so the port's linear 1..425 scale is
+  dimmer than the phone's own at the top; and the vendor path switches to its
+  HBM command set above level 255. Both need the phone before the table is
+  worth encoding. Panel reset GPIO 11 and TE GPIO 10 are not driven by the
+  port, which relies on the bootloader's splash state.
+- **Touch**: Samsung SEC Y771, compatible `sec,sec_ts`, I2C `0x48` on the
+  `qupv3_se7_i2c` controller (`0xA84000`), IRQ TLMM GPIO 9, DVDD PM6150 GPIO 4,
+  AVDD 3.3 V enable GPIO 56, 4096x4096 coordinates, firmware
+  `tsp_sec/y771_a71_1l.bin`. HakiOS has no `sec_ts` driver, so this is the
+  largest unwired block for a daily phone. (The same DT also carries an unused
+  `st,fts@49` node; `a71_defconfig` selects only the SEC driver.)
+- **UFS**: HC `0x1D84000`+0x3000 and PHY `0x1D87000`; HS-G3 x1; no UFS entry in
+  the apps SMMU, matching the port's assumption. The vendor kernel powers five
+  rails and `ufs_phy_gdsc` and brings up the PHY; the loader does none of that
+  and depends on UEFI's `UFSDxe` having left them on. `UTRLCNR` (0x64) is not
+  in the vendor header and the vendor driver uses only per-request OCS status;
+  the loader writes it to drop the notifications it did not leave and prints the
+  value read back, so whether the write takes effect will be visible on the
+  phone.
 
 ## Sources
 
