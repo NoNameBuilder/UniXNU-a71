@@ -27,8 +27,9 @@ workspace root.
 
 ## LineageOS and stock
 
-`boot-lineage-backup.img`, `boot-lineage-current.img`, the stock boot image in
-`a71-work`, and `stock-boot.dtb` all carry the same device tree: extracted DTB
+`boot-lineage-backup.img`, `boot-lineage-current.img`, the stock boot image
+`/home/signalss/a71-work/boot-stock-a715f.img`, and `stock-boot.dtb` all carry
+the same device tree: extracted DTB
 sha256 prefix `451e5946f841fab9` for the three boot images, and `stock-boot.dtb`
 decompiles to the same nodes (the file has 173 bytes of trailing pad). The
 LineageOS boot image is a locally built `Linux version 4.14.336` kernel. So one

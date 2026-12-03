@@ -61,17 +61,21 @@ The two trees disagree, so the value in the firmware is the stock one:
 `MemoryMapLib` keeps the stock `0x2D00000`: the live `0x5600000` runs into
 `PIL Reserved` at `0x8AB00000`, and `MemoryInitPei` aborts on the overlap.
 
-The live tree places two DSP regions above `PIL Reserved`: CDSP ends at
-`0x97F00000`, and ADSP is `0x97F00000`+`0x2800000`, inside the `DXE Heap`
-range the XBL map gives. The map is used exactly as XBL publishes it: the DSPs
-are not started during UEFI, and HakiOS boots with `adsp=0`, so nothing reads
-or writes that memory before the kernel. A boot that enables the ADSP has to
-carve its region out first.
+The live tree places two DSP regions around the XBL map's holes: CDSP is
+`0x96100000`+`0x1E00000` (it starts inside `PIL Reserved`, which ends
+`0x97600000`), and ADSP is `0x97F00000`+`0x2800000` (it starts inside `DXE
+Heap` and ends at `0xA0700000`, also crossing `Display Reserved`, `FV Region`,
+`ABOOT FV`, `UEFI FD`, `SEC Heap` and `Log Buffer`). The map is used exactly
+as XBL publishes it: the DSPs are not started during UEFI, and HakiOS boots
+with `adsp=0`, so nothing reads or writes that memory before the kernel. A boot
+that enables either DSP has to carve its region out first.
 
 `scripts/verify.py map --xbl <xbl.elf> --dtb <live.dtb>` re-checks every
 descriptor in `MemoryMapLib` against the `xbl.elf` table and the live FDT: it
-must match the 64 non-Kernel XBL entries exactly, and regions added afterwards
-(`SEC DEBUG/LOG`, `Removed Region`) must match the bootloader's device tree.
+must match the 64 non-Kernel XBL entries exactly. The five regions added
+afterwards (`SEC DEBUG/LOG`, `Removed Region`, `Kernel High`, `Kernel Top`,
+`DRAM Above Kernel`) are checked against their own sources; `Removed Region`
+is expected to differ from the live tree and is only a warning.
 
 The `Kernel` reservation is dropped by the table above and re-added in the two
 places UEFI has to read from. `MemoryInitPei` maps only the descriptors, so an
@@ -117,25 +121,25 @@ them faults. A boot image built after these corrections is still to be run.
 | Block | Address | Interrupt | Notes |
 | --- | --- | --- | --- |
 | GIC-500 | `0x17A00000` (GICD), `0x17A60000` (GICR) | PPI 9 | `arm,gic-v3` |
-| Generic timer | system registers | PPI 13/14/11/10 (`<1 1>`, `<1 2>`, `<1 3>`, `<1 0>` in the live tree) | 19.2 MHz |
+| Generic timer | system registers | `interrupts = <1 1>`, `<1 2>`, `<1 3>`, `<1 0>` (the live tree; architected PPIs 13/14/11/10) | 19.2 MHz |
 | APSS shared / watchdog | `0x17C00000`, `0x17C10000` | SPI 0 | |
 | UFS host | `0x1D84000` (PHY `0x1D87000`) | SPI 265 | UFS 3.0, 1 lane |
 | Debug UART (`ttyHS8`) | `0x00A88000` | SPI 355 | GENI, `androidboot.sec_atd.tty=/dev/ttyHS8` |
 | USB3 DRD | `0x0A600000` | | `androidboot.usbcontroller=a600000.dwc3` |
 | MDSS | `0x0AE00000` | | 1080x2400 panel |
-| SMMU | `0x15000000` | | apps-smmu, 79 stream-match groups |
+| SMMU | `0x15000000` | | apps-smmu |
 
 ### SMMU users
 
-The bootloader's device tree lists `iommus` only for the multimedia and DSP
-blocks: video (`non_secure_cb`, `secure_*_cb`), camera (`msm_cam_smmu_*`),
-`msm_fastrpc_compute_cb*` and the KGSL test nodes (`/sys/firmware/fdt` on
-LineageOS 23.2, same set in the stock boot DTB). UFS, SDCC and the USB3
-controller have no `iommus` property, so the bootloader leaves them outside
-the apps SMMU. Linux confirms the bypass: `CONFIG_SCSI_UFS_QCOM=y`,
-`CONFIG_ARM_SMMU=y`, `CONFIG_QCOM_IOMMU` is not set, and the vendor UFS driver
-has no IOMMU calls. The only `0x60` ARID in the SMMU stream table belongs to
-`msm_fastrpc_compute_cb6`, not UFS.
+The bootloader's device tree lists `iommus` for many blocks -- multimedia and
+DSP (video, camera, fastrpc, KGSL) as well as USB3, GPI DMA, Slimbus, WLAN,
+IPA, QUPv3, display, rotation, coresight and NPU (`/sys/firmware/fdt` on
+LineageOS 23.2, same set in the stock boot DTB). UFS and SDCC are the ones with
+no `iommus` property, so the bootloader leaves UFS outside the apps SMMU, which
+is the only claim the port needs. Linux supports that: `CONFIG_SCSI_UFS_QCOM=y`,
+`CONFIG_ARM_SMMU=y`, and the vendor UFS driver has no IOMMU calls. (The DT has
+no stream-match table, so no SID can be attributed to UFS from it either way;
+the USB3 controller, by contrast, does name one.)
 
 The phoenix `UFSDxe` in this tree (`UFSDxe.patched.efi`, sha256 `84d07d59...`,
 the file `UFSDxe.inf` names) does **not** program a domain: RVA `0x2488`, the
@@ -165,7 +169,7 @@ has different ones, and the stock partitions are slotless (`modem`, not
 | Image | Region | Source |
 | --- | --- | --- |
 | ADSP | `0x97F00000`+`0x2800000` | `pil_adsp_region`, `live.dts:24093` |
-| CDSP | `0x96100000`+`0x1E00000` | `cdsp_regions`, `live.dts:24087` |
+| CDSP | `0x96100000`+`0x1E00000` | `cdsp_regions`, `live.dts:24086` |
 | modem | `0x8D000000`+`0x8C00000` | `modem_region`, `live.dts:24072` |
 
 SLPI has no node and no image on SM7150, so its section is removed. None of this
@@ -251,7 +255,8 @@ Evidence in `DisplayDxe.patched.efi`: the literals `msm_drm.dsi_display0=`
 (0x323b3), `bootargs` (0x328b5), `Display: Could not get bootargs from device
 tree` (0x328be), `DisplayUtils: Panel override command: <%a>` (0x32a90), the
 suffix tokens `:cfg :skip :cs0 :cs1 :disable :swap :pll0 :pll1 #override:
-#sim*` (0x32abc-0x32b38), and the twenty panel names at 0x357b0-0x35a57.
+#sim*` (0x32acc-0x32b38), and the twenty-four panel names at 0x357b0-0x35afd
+(the first twenty end at 0x35a67).
 
 So the small change is: name our file after a name the table already has
 (`Panel_ss_ea_f10_fhd_cmd.xml` is one) and put this panel's bytes in it, then
@@ -275,7 +280,8 @@ direct charger. Battery and USB supplies were read live from
 
 ## Firmware inputs
 
-Stock `BL_A715FXXUADWF1` (64.6 MiB uncompressed, 51.7 MiB deflate member of the
+The local stock BL package (`artifacts/android/BL/xbl.elf` reports
+`A715FXXSBDXB1`; 64.6 MiB uncompressed, 51.7 MiB deflate member of the
 archive.org zip) yields `abl.elf`, `xbl.elf`, `tz.mbn`, `hyp.mbn`,
 `devcfg.mbn`, `aop.mbn` and the other BL members. `abl.elf` is the UEFI image; its
 single firmware volume holds PEIMs, so the DXE drivers for `Binaries/a71` are
@@ -290,6 +296,6 @@ is **pending**; until it exists `proprietary-files.txt` records the list.
 - `github.com/sm7150-mainline/linux`, branch `next`: `sm7150.dtsi`,
   `sm7150-samsung-a715f.dts`
 - LineageOS `android_device_samsung_a71-common` `BoardConfigCommon.mk`
-- `A715FXXUADWF1` BL package: `xbl.elf` descriptor table, `abl.elf`
+- `A715FXXSBDXB1` BL package: `xbl.elf` descriptor table, `abl.elf`
 - LineageOS `boot.img` for build 20261125: embedded DTB, reserved-memory
 - Live `getprop`, `/proc/version`, `/proc/cmdline`, `/sys` inventory
