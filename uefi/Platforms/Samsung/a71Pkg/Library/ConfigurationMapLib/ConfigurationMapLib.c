@@ -33,9 +33,10 @@ gConfigurationDescriptor[] = {
   {"UfsSmmuConfigForOtherBootDev", 0},
   {"SecurityFlag", 0xC4},
   {"TzAppsRegnAddr", 0x86D00000},
-  {"TzAppsRegnSize", 0x02200000},
+  {"TzAppsRegnSize", 0x04B00000},
+  // Stock is 0: the port asks for the bootloader's log on logfs as well. The
+  // loader writes its own log there afterwards, so this only adds XBL's lines.
   {"EnableLogFsSyncInRetail", 0x1},
-  {"EnableSecurityHoleForSplashPartition", 0x1},
   {"DetectRetailUserAttentionHotkey", 0x00},
   {"DetectRetailUserAttentionHotkeyCode", 0x17},
   {"EnableOEMSetupAppInRetail", 0x0},
@@ -45,7 +46,7 @@ gConfigurationDescriptor[] = {
   {"EnableDisplayThread", 0},
   {"AllowNonPersistentVarsInRetail", 0x1},
   {"EnableUefiSecAppDebugLogDump", 0x0},
-  {"DDRInfoNotifyFlag", 0x1}
+  {"DDRInfoNotifyFlag", 0x0}
 };
 
 VOID
