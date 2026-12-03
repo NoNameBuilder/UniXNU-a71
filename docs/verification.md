@@ -22,7 +22,7 @@ workspace root.
 | Panel XML | `python3 scripts/verify.py panel --dtb artifacts/android/hw/live.dts --node ss_dsi_panel_S6E3FA9_AMB667UM06_FHD --xml Panel_ss_a71_S6E3FA9_fhd_cmd.xml --ref .../Panel_ss_ea_f10_fhd_cmd.xml` | `44 elements match the reference panel`, `verdict: ok` |
 | Firmware volume | `python3 scripts/verify.py fw --uefi ../uefi` | checkout `hakios-a71`: `listed: 75, disabled: 1`; checkout `ufsdxe-test`: `listed: 76, disabled: 0`; `verdict: ok` on both, and the copy in `artifacts/firmware/` says which is which |
 | SEC entry | `python3 scripts/verify.py sec --efi ../uefi/Build/a71Pkg/DEBUG_CLANGPDB/AARCH64/Sec.efi` | `ok SEC entry passes its argument in x0`, `verdict: ok` (the argument is the Sec image, not the FD) |
-| Boot image | `scripts/boot-test.sh build` (firmware, then `./unixnu bootimg --uefi ../uefi -D ../UniXNU-a71`) | 2026-12-03, `ufsdxe-test`: `boot.img` 8,818,688 bytes, `adce067cb258771997e36121a9c2d585e8d02ab5f1d51984d125f134c680af81`; its FD `9ba4cb047da7dfd0`; `fw`, `sec`, `fd` and `bootimg` all `verdict: ok`. Not flashed |
+| Boot image | `scripts/boot-test.sh flash` (firmware, then `./unixnu bootimg --uefi ../uefi -D ../UniXNU-a71`, then `adb shell dd`) | 2026-12-03, `ufsdxe-test`: `boot.img` 8,818,688 bytes, `2000e4ec37938353de8be02d54c93553970090888278cc6295c5e9a385336ea6`; its FD `dcf4ac0c05d1caf2`; `fw`, `sec`, `fd` and `bootimg` all `verdict: ok`; written to `boot` and the readback matched (`7b6eae79becd5fe7cecc6f197eaa9de7`) |
 | HakiOS kernel build | `kernel/build.sh -j6` | `built kernel at .../DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837` |
 | HakiOS image | `make image DEVICE=a71 DEFCONFIG=phone_ufs` | `build/images/a71/a71.payload`, command line ends `ufs=2` |
 | Host test suite | `hakios/workbench/run.sh` | 197 sections ran; the only red is `boards_test.py::test_the_repository_names_no_phone`, because upstream `common` tracks the `redmi-note-10-je` package (not this port's code). One timing-sensitive `touch_ft5x06_test` scenario failed under load; it now waits for two looks and passes 24/24 |
@@ -144,6 +144,14 @@ carries this build. The loader changed after the 2026-12-02 run: the log write
 now refuses a length past its staging buffer and a controller whose doorbell
 did not clear, and the exception hook cannot re-enter itself. It has not been
 flashed.
+
+## Before the UFSDxe flash (done 2026-12-03)
+
+The GPT was saved first (`sgdisk --backup`, plus the raw head and tail and partition 32's type and
+unique GUID `1B81E7E6-F50D-419B-A739-2AEEF8DA3335`): `artifacts/android/partitions/gpt-20261203/`
+with `MANIFEST.txt` and hashes. The `boot` partition as it was is
+`artifacts/android/partitions/boot-current-20261203.img` (64 MiB, md5
+`14393dbfc234804086e4a93d4e4639dc`).
 
 ## When the phone is back
 
