@@ -73,6 +73,14 @@ and `ls`), 2026-12-03:
 The root volume is not enough by itself: Darwin's binaries are linked against the shared
 cache in the system cryptex, which iOS mounts at `/System/Cryptexes/OS`, and that path is
 empty in the root image. Whatever mounts the cryptex has to run before `launchd`.
+The cache the cryptex holds is `dyld_shared_cache_arm64` and its 30 parts plus
+`.dylddata`/`.dyldlinkedit` -- the plain arm64 slice, which is what this SoC needs
+(no pointer authentication), not only an arm64e one.
+
+Most of these files are stored with decmpfs (zlib in the resource fork, type 4). The
+Python tool reports that instead of decoding it, but the kernel is not affected:
+`fs/apfs/apfs_lib.c` decodes zlib, raw and LZBITMAP from either the attribute or the
+resource fork, so `launchd` and `dyld` as the kernel sees them are complete.
 
 All three files match the hashes in `inputs.json` (iOS 16.5, build 20F66):
 
