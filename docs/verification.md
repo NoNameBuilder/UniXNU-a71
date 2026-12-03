@@ -135,6 +135,9 @@ build. It has not been flashed.
    is the evidence to save.
 6. Once a UFS block device exists, `logfs` becomes writable and later panics
    survive in it; check that before relying on a camera capture.
+7. The main firmware now also carries the configuration-map correction
+   (`TzAppsRegnSize`, `DDRInfoNotifyFlag`, the removed splash key); it has not
+   booted yet. Test it after the UFSDxe result and before any `userdata` write.
 
 ## What a normal boot writes
 
