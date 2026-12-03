@@ -98,7 +98,7 @@ contradict the `sec_log` SMMU fault.
 
 | Build | Sha256 |
 | --- | --- |
-| `FVMAIN.Fv` with the stock driver | `027b58040a932329` (prefix; full hash in the boot-image row below) |
+| `FVMAIN.Fv` with the stock driver | `027b58040a9323290a7c5edcf3c1e4829af74f17ec62d5482a236e0b43de4da3` |
 | `SILICIUM_UEFI.fd` with the stock driver | `6c99a76d5780bf66d87c2efe9b5a5f986054bf8e944948c5b5f51ed6e289084b` |
 | `boot.img` with the stock driver | `ee378706a8beaa501d9eb8c6ccc5178216e8f8f3f5eedd97b16c52c985831821`, 8,814,592 bytes |
 | `SILICIUM_UEFI.fd`, main (UFSDxe out) | `8836f6e470c5d0d3ff205f07bad83f930dddcecd2559fa9a5097acc91bbab025` |
@@ -106,7 +106,8 @@ contradict the `sec_log` SMMU fault.
 | `FVMAIN.Fv`, phoenix test | `82dd5d86a7786eebd6b0dc2b3bd787685c9e7e3f4e6fcffc4b1e2973b0e1e1b1` |
 
 `fw` reports `listed: 76, disabled: 0`; `sec`, `fd` and `bootimg` all return
-`verdict: ok` for this build. It has not been flashed.
+`verdict: ok` for this build. It has not been flashed. The three files are
+kept with their hashes in `artifacts/android/ufsdxe-stock-20261203/`.
 
 ## Values audited against the live tree
 
