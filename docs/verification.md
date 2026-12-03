@@ -16,8 +16,8 @@ workspace root.
 | --- | --- | --- |
 | Board package | `hakios/tools/boards.py check` | `3 boards, 3 SoCs: ok` |
 | Board values vs live tree | `hakios/tools/boards.py compare a71 --dts .../hw/live.dts --panel ss_dsi_panel_S6E3FA9_AMB667UM06_FHD` | `25 values as in the tree, 0 differ`; 6 are not values a tree carries (clock offsets, I/O window, firmware names) |
-| Board values vs stock boot DTB | the same, `--dts tmp/stock-boot.dts` | `19 values as in the tree, 0 differ`; 12 not in the stock tree |
-| UniXNU DTS vs live tree | `python3 scripts/verify.py dts --dtb tmp/live.dts` | `checked 13 own nodes, 379 live units`, `verdict: ok` |
+| Board values vs stock boot DTB | the same, `--dts ../artifacts/android/stock-boot.dts` | `19 values as in the tree, 0 differ`; 12 not in the stock tree |
+| UniXNU DTS vs live tree | `python3 scripts/verify.py dts --dtb ../artifacts/android/hw/live.dts` | `checked 13 own nodes, 379 live units`, `verdict: ok` |
 | Memory map | `python3 scripts/verify.py map --xbl artifacts/android/BL/xbl.elf --dtb artifacts/android/hw/live.dtb` | `xbl descriptors: 65, map descriptors: 69`, `verdict: ok` |
 | Panel XML | `python3 scripts/verify.py panel --dtb artifacts/android/hw/live.dts --node ss_dsi_panel_S6E3FA9_AMB667UM06_FHD --xml Panel_ss_a71_S6E3FA9_fhd_cmd.xml --ref .../Panel_ss_ea_f10_fhd_cmd.xml` | `44 elements match the reference panel`, `verdict: ok` |
 | Firmware volume | `python3 scripts/verify.py fw --uefi ../uefi` | checkout `hakios-a71`: `listed: 75, disabled: 1`; checkout `ufsdxe-test`: `listed: 76, disabled: 0`; `verdict: ok` on both, and the copy in `artifacts/firmware/` says which is which |
