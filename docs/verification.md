@@ -116,7 +116,8 @@ build. It has not been flashed.
    says `RFCYA09Y8GE`, that is the other phone; stop.
 2. In TWRP, `sgdisk --backup=/tmp/sda-gpt.bin /dev/block/sda` and pull it, then
    `sgdisk --print` to record partition 32's GUIDs (still missing from
-   `docs/darwin-root.md`).
+   `docs/darwin-root.md`). Also save the raw head and tail sectors from that
+   doc; they restore the table if `sgdisk` is not in the recovery.
 3. Back up `boot` again if the image on it changed since
    `artifacts/android/partitions/boot-hakios-old-20261203.img`.
 4. The `ufsdxe-test` firmware needs a boot image; build it from that branch
