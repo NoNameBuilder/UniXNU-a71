@@ -155,9 +155,30 @@ values), and the stock driver works with them.
 The board now uses the phone's own driver,
 `uefi/Binaries/a71/QcomPkg/Drivers/UFSDxe/UFSDxe.efi`, taken from the DXE
 volume inside the stock `xbl.img`. Its FFS file GUID is the same
-`0D35CD8E-97EA-4F9A-96AF-0F0D89F76567`; its DEPEX asks for one protocol, which
-the phoenix binary's DEPEX also asked for. `docs/verification.md` has the hash
-and `scripts/extract-stock-ufsdxe.py` rebuilds it from the stock image.
+`0D35CD8E-97EA-4F9A-96AF-0F0D89F76567`; its DEPEX is
+`gEfiSMEMProtocolGuid`, which `SmemDxe` installs at APRIORI entry 10.
+`docs/verification.md` has the hash and `scripts/extract-stock-ufsdxe.py`
+rebuilds it from the stock image.
+
+Both UFSDxe builds are SM6150: their embedded build paths are
+`Build/SDM7150LA_Core/RELEASE_CLANG40LINUX/...UFSDxe.dll`, from different OEM
+trees (`non-hlos-2019-spf21` / `non-hlos-sm6150-spf30` versus the A71's
+`P4_1716`). So the swap is not a SoC mismatch. The phoenix `.patched.efi` has
+one extra stub the stock build does not have at that offset: RVA `0x2488` is
+`mov w0,#0; ret`, immediately before the IOMMU flow at `0x2490`, while the
+stock build has an ordinary error-printing function at `0x2458` and the IOMMU
+flow at `0x24F0`. The stock entry (`0x2644`) reaches `0x24F0` directly when
+shared IMEM says the boot device is UFS.
+
+`HALIOMMU` stays the phoenix `.patched.efi`. Its patch is 16 bytes at four
+call sites (`0x15b8`, `0x1600`, `0x1648`, `0x1690`), each replacing a call to
+the internal SMMU-attribute setter with `mov x0,#0`; the strings at those call
+sites are `\_SB_.SDC1`, `\_SB_.SDC2` and `\_SB_.SDC4`. The UFS domain path is
+not patched, so it is left alone.
+
+Dispatch order in the built FV's APRIORI file, all before UFSDxe: `SmemDxe`
+10, `ChipInfo` 13, `PlatformInfoDxeDriver` 14, `HALIOMMU` 15, `NpaDxe` 18,
+`RpmhDxe` 19, `PdcDxe` 20, `ClockDxe` 21, `UFSDxe` 28.
 
 Patched variant naming: `dbins2/a52q/QcomPkg/Drivers/UFSDxe/UFSDxe.patched.efi`
 is also a Samsung-patched build (its IOMMU-create stub is at `0x3520`, a
