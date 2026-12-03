@@ -83,6 +83,29 @@ and its source is the live device tree listed above.
 the same 53 MiB carve from `0x280000000`) needs a measurement before its bank is
 added.
 
+### Configuration map
+
+`ConfigurationMapLib.c` is read by the closed ShimLoader, so its values are
+copied from the phone's own XBL, not from another Samsung port. The source is
+the config text in `artifacts/android/BL/xbl.elf` (`strings -a` and the
+`key = value` lines); it has one value per key, not per platform variant.
+
+On 2026-12-03 the map still differed from the A71's XBL in four ways, three of
+them values from other phones: `TzAppsRegnSize` was `0x02200000` (the
+LG/Lenovo/OnePlus value; stock is `0x04B00000`), `DDRInfoNotifyFlag` was `1`
+(stock `0`), and `EnableSecurityHoleForSplashPartition` does not exist in the
+A71's XBL at all. Those three are now the stock values or gone. The fourth,
+`SpecialLogPartition = "LOGFS:\"`, is in the stock text but cannot be
+represented in the numeric descriptor, so the loader finds that partition by
+its GPT name instead.
+
+Two entries deliberately differ from stock: `EnableLogFsSyncInRetail` is `1`
+(stock `0`) so the bootloader's log also lands on `logfs`; and `EnableUfsIOC`
+and `UfsSmmuConfigForOtherBootDev` are both `0` although the A71's XBL has
+neither key, because Samsung's TZ owns the UFS SMMU contexts and reprogramming
+them faults. A boot image built after these corrections is still to be run.
+
+
 ## Peripherals
 
 | Block | Address | Interrupt | Notes |

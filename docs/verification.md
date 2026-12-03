@@ -46,8 +46,8 @@ this exact file: the extracted FFS section
 
 | Build | Sha256 |
 | --- | --- |
-| `SILICIUM_UEFI.fd`, main (UFSDxe out) | `2b1ecf28f03e0d6d9ef4f32ac47491343e34ae278f86ceec49350a25e2c89344` |
-| `FVMAIN.Fv`, main | `27b41a44f086b701d777d125689a6958756948f7637e2f80d548caf77f64937c` |
+| `SILICIUM_UEFI.fd`, main (UFSDxe out) | `8836f6e470c5d0d3ff205f07bad83f930dddcecd2559fa9a5097acc91bbab025` |
+| `FVMAIN.Fv`, main | `747b08693f5e408f72435302ecd7e48a55744306a093d8cc61cc5540969cf315` |
 | `SILICIUM_UEFI.fd`, `ufsdxe-test` | `e803c70f21ccecf38734c789cdf30adddcb5ec49ae1fb59a07c82ec03c8ddcb0` |
 | `FVMAIN.Fv`, `ufsdxe-test` | `139a7f8508f398fe557dc03971afa03238e9537e9c6dc9af7b48554039c4bde6` |
 
@@ -60,6 +60,12 @@ with their hashes; the test build is rebuilt by `./unixnu build firmware` on
 Matched, nothing to change: `platform { io-base, io-size }`, the SPMI window and
 `ee 0`, the two TSENS blocks (`0xc263000`, `0xc265000`), the UFS host base
 (`0x1d84000`), and the PON/volume key IDs.
+
+Corrected in the configuration map, from the A71's own XBL config text (see
+`docs/hardware-baseline.md`): `TzAppsRegnSize` `0x02200000` -> `0x04B00000`,
+`DDRInfoNotifyFlag` `1` -> `0`, and the foreign
+`EnableSecurityHoleForSplashPartition` key removed. A boot image built after
+this change has not been run yet.
 
 Corrected: the commented `adsp { }` block in `board.dts` carried the stock-boot
 region `0x95700000+0x1e00000`, but the bootloader relocates it; the live tree
