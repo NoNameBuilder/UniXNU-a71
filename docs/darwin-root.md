@@ -93,8 +93,9 @@ and on 2026-12-03 listed both cryptexes:
     python3 tools/apfs/apfs.py info <cryptex>.dmg
     python3 tools/apfs/apfs.py ls <cryptex>.dmg /System/Library
 
-That prints `SystemCryptex`'s 1,094 files and `AppCryptex`'s 690; `cat` on a file stored with
-decmpfs still needs macOS or `apfs-fuse` (the embedded compression is not decoded here).
+That prints `SystemCryptex`'s 1,094 files and `AppCryptex`'s 690, and every child node matched
+the SHA-256 its parent names; `cat` on a file stored with decmpfs still needs macOS or
+`apfs-fuse` (the embedded compression is not decoded here).
 
 The dyld cache itself is in the image: the bytes `dyld_v1   arm64` appear at many offsets (the
 first near 14 MB), so nothing needs downloading again. The root alone can be written and mounted,
