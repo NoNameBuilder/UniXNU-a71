@@ -134,29 +134,40 @@ stay past the last block of the image (and of anything else the computer writes)
 
 ```sh
 adb shell 'sgdisk --change-name=32:darwin /dev/block/sda && sgdisk --print /dev/block/sda | sed -n "1,8p"'
-adb shell 'ls -l /dev/block/by-name/darwin'
 ```
 
 From this point Android's `/data` is not found by name. That is expected; it is also why nothing
-else may rely on `by-name/userdata` until the name is put back.
+else may rely on `by-name/userdata` until the name is put back. The `by-name/darwin` link may not
+appear until the recovery rescans, so the write below uses `/dev/block/sda32` and confirms what it
+is first.
 
 ## 3. Write the APFS image (phone, TWRP)
 
-Stream it, do not stage it on the phone (TWRP's `/tmp` is RAM):
+Confirm the device is the userdata partition before writing anything to it:
 
 ```sh
-adb shell 'dd of=/dev/block/by-name/darwin bs=4M conv=fsync' \
+adb shell 'cat /sys/class/block/sda/sda32/uevent; blockdev --getsize64 /dev/block/sda32'
+```
+
+The name must be `PARTNAME=darwin` (or `userdata` before the rename) and the size must be
+117,732,929,536. If either is not, stop.
+
+Stream the image; do not stage it on the phone (TWRP's `/tmp` is RAM):
+
+```sh
+adb shell 'dd of=/dev/block/sda32 bs=4M conv=fsync' \
     < /home/signalss/oneios-s25/OneiOS/inputs/20F66/096-04088-077.dmg.raw
 ```
 
-Then read the first 4 MiB back and compare:
+Then read the whole image back and compare; a prefix is not enough for a write this size:
 
 ```sh
-adb shell 'dd if=/dev/block/by-name/darwin bs=4096 count=1024 2>/dev/null' | sha256sum
-head -c 4194304 /home/signalss/oneios-s25/OneiOS/inputs/20F66/096-04088-077.dmg.raw | sha256sum
+adb shell 'dd if=/dev/block/sda32 bs=4096 count=1374208 2>/dev/null' | sha256sum
+sha256sum /home/signalss/oneios-s25/OneiOS/inputs/20F66/096-04088-077.dmg.raw
 ```
 
-The two hashes must be equal before the phone is booted.
+Both must print
+`9f430a582b86dd422bba74b66b16b1e0311af570a533b87e4b17014e996579a3` before the phone is booted.
 
 ## 4. Boot arguments
 
