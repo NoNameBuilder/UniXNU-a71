@@ -116,11 +116,15 @@ the archived copy, not a reproducible build; rebuild and compare FVMAIN with
 | File | Size | sha256 |
 | --- | --- | --- |
 | HakiOS kernel `mach.development.bcm2837` | 18,420,656 | `bfde3749f936c98591a135fedb91b8b20aba6ac5e03245a4dee56430a88b4aa1` |
-| HakiOS payload `a71.payload`, `ufs=2` | 18,512,568 | `302ab0b0741d4b288d45f5f9c7775cc3cfc683310490415bdc151165e31d3628` |
+| HakiOS payload `a71.payload`, `ufs=2` | 18,512,568 | `99d4f51f32acb1768cf678e1c6f96caac3528908214b555d30e64ff294b2b663` |
+| HakiOS loader `loader.efi` inside it | 91,648 | `d3153a14f19ddf67f3c5e1252cc06ec11705d362833e1b5e708b11d2e97035dc` |
 | HakiOS payload before it | 18,512,552 | `6baa6d8cf1d52570952725994e19e1cf5d81a739d3d3a79758c1ba751d9a0873` (kept at `a71/artifacts/a71-payload-pre-ufs.payload`) |
 
-The payload manifest names the same kernel hash, so the payload carries this
-build. It has not been flashed.
+The payload manifest names the same kernel and loader hashes, so the payload
+carries this build. The loader changed after the 2026-12-02 run: the log write
+now refuses a length past its staging buffer and a controller whose doorbell
+did not clear, and the exception hook cannot re-enter itself. It has not been
+flashed.
 
 ## When the phone is back
 
