@@ -16,11 +16,13 @@ cannot be undone by a reboot:
    APFS image.
 3. **A stock firmware flash or a full `userdata` format is the way back**, not a settings reset.
 
-Everything else on the phone (boot, system, vendor, the other 57 backed-up partitions) is untouched.
+Everything else on the phone (boot, system, vendor, the other 58 backed-up partitions) is untouched.
 Take the GPT backup below before any write, and do not start unless the phone's `boot` backup is
 restorable.
 
 ## The facts, as read from the phone
+
+All commands below run from `/home/signalss/a71`, where `hakios/` and `artifacts/` live.
 
 TWRP, 2026-12-02, serial RZ8N71R3BSA:
 
@@ -114,8 +116,9 @@ A restore from those (only if the table is actually broken) is `dd if=sda-gpt-he
 of=/dev/block/sda bs=512 count=34 conv=fsync` and the tail at `skip=$((SZ-33))`; the partition
 entries inside them already carry the names and GUIDs as of the backup.
 
-The same command prints the **type GUID** and **unique GUID** of partition 32. Write them into
-`hakios/arch/arm64/boot/dts/a71/board.dts` (the `storage { }` section), for example:
+The same command prints the **type GUID** and **unique GUID** of partition 32. The board file has no
+`storage { }` node yet; add one at the top level of
+`hakios/arch/arm64/boot/dts/a71/board.dts` with those values, for example:
 
 ```dts
 storage {

@@ -5,6 +5,11 @@ hardware result; each row says what it proves and what it cannot.
 
 Date: 2026-12-03. Device: SM-A715F, serial RZ8N71R3BSA.
 
+Paths: `hakios/`, `uefi/`, `artifacts/` and `UniXNU-a71/` are siblings under
+`/home/signalss/a71`. A row that starts `python3 scripts/` runs inside
+`UniXNU-a71/`; rows with `hakios/` or `artifacts/android/` are relative to the
+workspace root.
+
 ## Checks run
 
 | Check | Command | Result |
@@ -36,13 +41,14 @@ DTS check covers both the stock ROM and LineageOS.
 create at RVA `0x2488` is `mov w0,#0; ret` (`00008052c0035fd6`); the function
 body from `0x2490` to `0x25d8` has no caller or data reference. The two other
 create callers (`0x2ca4`, `0x31b8`) are the only references to the stub. The
-same `.patched.efi` naming and shape exists in `dbins2/a52q`, so this is the
-Samsung-patched build that ships with the binaries, not a local edit.
+same `.patched.efi` naming exists in `dbins2/a52q`, with its own stub at
+`0x3520`; both are Samsung-patched builds that ship with the binaries, not
+local edits.
 
 Consequence: the attempt-5 reset at `Loading driver ... UFSDxe` cannot be
 explained by the domain create. The test firmware with `UFSDxe` enabled uses
 this exact file: the extracted FFS section
-`0D35CD8E-...SEC2.1.pe32` contains the stub at its `.text` offset `0x248c`.
+`0D35CD8E-...SEC2.1.pe32` contains the stub at its `.text` offset `0x2488`.
 
 | Build | Sha256 |
 | --- | --- |
@@ -81,7 +87,7 @@ Wi-Fi (WCN3990 `icnss`, HakiOS has `icnss2`), CPU frequency (OSM block exists bu
 is unproven on SM7150).
 
 One phoenix driver has no part on this board: `AW8624Dxe` logs
-`[AW8624Dxe] fwload - ERR - fail!` on every boot. The A71's haptic is a PM6150
+`[AW8624Dxe]: AW8624EntryPoint enter` and `fwload - ERR - fail!` on every boot. The A71's haptic is a PM6150
 LDO, so the driver has nothing to bind; the error is harmless and the driver is
 left in the FV rather than removed untested.
 
@@ -89,12 +95,12 @@ left in the FV rather than removed untested.
 
 | File | Value | Source |
 | --- | --- | --- |
-| `hakios/.../a71/soc.dtsi` | `gcc-disp-ahb-cbcr = <0x00b00c>` | 4.14 `drivers/clk/qcom/gcc-sdmmagpie.c:1467` (the live tree's GCC is `qcom,gcc-sdmmagpie`) |
-| `hakios/.../a71/soc.dtsi` | `dispcc-mdss-gdscr = <0x003000>` | mainline `dispcc-sm7150.c:893`, same SoC; 4.14 keeps the GDSC in the display driver |
-| `hakios/.../a71/soc.dtsi` | `dispcc-mdss-ahb-cbcr = <0x002080>` | 4.14 `dispcc-sdmmagpie.c:577` and mainline `dispcc-sm7150.c:451` |
+| `hakios/.../a71/soc.dtsi` | `gcc-disp-ahb-cbcr = <0x00b00c>` | 4.14 `drivers/clk/qcom/gcc-sdmmagpie.c:1467` (the live tree's GCC is `qcom,gcc-sdmmagpie`); the driver sources are not in this workspace, so these three clock offsets are not machine-checked here |
+| `hakios/.../a71/soc.dtsi` | `dispcc-mdss-gdscr = <0x003000>` | mainline `dispcc-sm7150.c:893`, same SoC; 4.14 keeps the GDSC in the display driver (not in this workspace) |
+| `hakios/.../a71/soc.dtsi` | `dispcc-mdss-ahb-cbcr = <0x002080>` | 4.14 `dispcc-sdmmagpie.c:577` and mainline `dispcc-sm7150.c:451` (not in this workspace) |
 | `hakios/.../a71/board.dts` | backlight `dcs`, command, `min 1`, `max 0x1a9`, 2 bytes, lsb-first | live `ss_dsi_panel_S6E3FA9_AMB667UM06_FHD`: `bl_ctrl_dcs`, `dsi_cmd_mode`, `bl-min-level 1`, `bl-max-level 0x1a9`, no `bl-inverted-dbv` |
 | `UniXNU-a71/dts/a71.dts` | exported DRAM ends at `0x1FCB00000` (`0xA2B00000`+`0x15A000000`) | live second bank `0x140000000`+`0xBCB00000`; XBL `DRAM Above Kernel` length |
-| `UniXNU-a71/socs/sm7150/dts/sm7150.dtsi` | timer PPIs `1,2,3,0`, flag `0xf08` | live tree and `atoll.dtsi:712` |
+| `UniXNU-a71/socs/sm7150/dts/sm7150.dtsi` | timer PPIs `1,2,3,0`; file carries flag `0xff08`, live tree `0xf08` | live tree; the node is `status = "disabled"` and inventory only |
 | same | UART compatible `qcom,msm-geni-console` | stock boot DTB |
 | same | UFS `reg` also carries `0x1d90000`+`0x8000` `ufs_ice` | stock boot DTB `reg-names = "ufs_mem", "ufs_ice"` |
 

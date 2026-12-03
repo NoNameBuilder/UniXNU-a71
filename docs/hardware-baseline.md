@@ -49,12 +49,17 @@ that name, so the entry is derived from the live FDT, not copied from the map.
 The 6 GiB address-space end (`0x200000000`) is not usable to the top because
 the bootloader carves the last 53 MiB out of it.
 
-Reserved-memory nodes from the boot DTB agree with this layout:
-`removed_region` `0x86200000`+`0x2D00000` (stock Android 13 boot image) and
-`0x86200000`+`0x5600000` (live LineageOS 23.2 FDT, `/sys/firmware/fdt`; the
-larger value is used), `qseecom_region` `0x9E400000`+`0x1400000`,
-`cdsp_sec_regions` `0x9F800000`+`0x1E00000`, and `sec_debug_region`
-`0xA1400000`+`0x800000`.
+The two trees disagree, so the value in the firmware is the stock one:
+
+| Node | stock boot DTB | live LineageOS FDT |
+| --- | --- | --- |
+| `removed_region` | `0x86200000`+`0x2D00000` | `0x86200000`+`0x5600000` |
+| `qseecom_region` | `0x9E400000`+`0x1400000` | `0x9E400000`+`0x2400000` |
+| `cdsp_sec_regions` | `0x9F800000`+`0x1E00000` | `0xA4000000`+`0xC00000` |
+| `sec_debug_region` | absent | `0xA1400000`+`0x800000` |
+
+`MemoryMapLib` keeps the stock `0x2D00000`: the live `0x5600000` runs into
+`PIL Reserved` at `0x8AB00000`, and `MemoryInitPei` aborts on the overlap.
 
 The live tree places two DSP regions above `PIL Reserved`: CDSP ends at
 `0x97F00000`, and ADSP is `0x97F00000`+`0x2800000`, inside the `DXE Heap`
@@ -72,7 +77,8 @@ The `Kernel` reservation is dropped by the table above and re-added in the two
 places UEFI has to read from. `MemoryInitPei` maps only the descriptors, so an
 unlisted address has no page table entry and the first access aborts. The
 bootloader top-aligns what it loads into that reservation: the live tree's
-`/chosen` has `linux,initrd-end = 0xA2AFE40A` for a `0x14B08A`-byte ramdisk, so
+`/chosen` has `linux,initrd-end = 0xA2AFE40A` and `linux,initrd-start =
+0xA29B3000`, a `0x14B40A`-byte ramdisk, so
 the device tree and the packed ramdisk sit against `0xA2B00000`. `Kernel High`
 (`0xA0000000`+`0x1400000`) and `Kernel Top` (`0xA1C01000`+`0xEFF000`) cover
 that tail as `Reserv`, stopping exactly at `sec_debug_region` and
@@ -111,7 +117,7 @@ them faults. A boot image built after these corrections is still to be run.
 | Block | Address | Interrupt | Notes |
 | --- | --- | --- | --- |
 | GIC-500 | `0x17A00000` (GICD), `0x17A60000` (GICR) | PPI 9 | `arm,gic-v3` |
-| Generic timer | system registers | PPI 13/14/11/10 | 19.2 MHz |
+| Generic timer | system registers | PPI 13/14/11/10 (`<1 1>`, `<1 2>`, `<1 3>`, `<1 0>` in the live tree) | 19.2 MHz |
 | APSS shared / watchdog | `0x17C00000`, `0x17C10000` | SPI 0 | |
 | UFS host | `0x1D84000` (PHY `0x1D87000`) | SPI 265 | UFS 3.0, 1 lane |
 | Debug UART (`ttyHS8`) | `0x00A88000` | SPI 355 | GENI, `androidboot.sec_atd.tty=/dev/ttyHS8` |
@@ -146,8 +152,9 @@ and has not been flashed. If it still resets with
 and the next step is the log's last line, not another patch.
 
 Patched variant naming: `dbins2/a52q/QcomPkg/Drivers/UFSDxe/UFSDxe.patched.efi`
-has the same shape, so `.patched.efi` is the Samsung-patched build shipped with
-these binaries, not a local edit.
+is also a Samsung-patched build (its IOMMU-create stub is at `0x3520`, a
+different function layout), so `.patched.efi` is shipped with these binaries,
+not a local edit.
 
 ## PIL configuration
 
@@ -186,7 +193,7 @@ fails the build if the phoenix default comes back.
 
 Other lines from attempt 7 that are not fatal:
 `UsbConfigLibOpenProtocols: gPmicNpaClientSS2 cannot be created`,
-`[AW8624Dxe] fwload - ERR - fail!`.
+`[AW8624Dxe]: AW8624EntryPoint enter` and `fwload - ERR - fail!`.
 
 ### Loader stack
 
@@ -241,7 +248,7 @@ name: it parses `/chosen/bootargs` from the incoming device tree, matches the
 `msm_drm.dsi_display0=` value against a baked list of names, and loads the
 matching `FILE FREEFORM` from the firmware volume (`SECTION UI` = XML name).
 Evidence in `DisplayDxe.patched.efi`: the literals `msm_drm.dsi_display0=`
-(0x323b2), `bootargs` (0x328b5), `Display: Could not get bootargs from device
+(0x323b3), `bootargs` (0x328b5), `Display: Could not get bootargs from device
 tree` (0x328be), `DisplayUtils: Panel override command: <%a>` (0x32a90), the
 suffix tokens `:cfg :skip :cs0 :cs1 :disable :swap :pll0 :pll1 #override:
 #sim*` (0x32abc-0x32b38), and the twenty panel names at 0x357b0-0x35a57.
@@ -249,8 +256,8 @@ suffix tokens `:cfg :skip :cs0 :cs1 :disable :swap :pll0 :pll1 #override:
 So the small change is: name our file after a name the table already has
 (`Panel_ss_ea_f10_fhd_cmd.xml` is one) and put this panel's bytes in it, then
 pass `msm_drm.dsi_display0=` for that name in `/chosen/bootargs`. The GPIO
-`lcd id` read (`get_Panel_Id: lcd id = %d`, `0xC14400`, still absent from the
-binary) is what an override is for; whether the override path skips the GPIO
+`lcd id` read (`get_Panel_Id: lcd id = %d` at RVA `0x36297`; the A71's
+`0xC14400` value is not in the binary) is what an override is for; whether the override path skips the GPIO
 read unconditionally has not been proven, so it stays unverified until a boot
 can show the panel coming up.
 
