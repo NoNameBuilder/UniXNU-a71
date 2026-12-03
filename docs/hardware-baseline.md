@@ -178,6 +178,7 @@ one (`sm7150-sec-a71-eur-overlay-r07.dts`).
 | Reset | none |
 | Coordinates | 4096 x 4096 (`sec,max_coords`) |
 | Firmware | `tsp_sec/y771_a71_1l.bin`, in the chip's own flash; the vendor driver uploads it only on a version mismatch |
+| Power off | AVDD's switch low, the vendor's 4 ms, then DVDD's GPIO disabled (`EN_CTL` 0x00, `MODE_CTL` 0x10) |
 
 **Note:** the port does not upload firmware, so the chip must already run its own image; a
 chip in boot mode (`0x10`) is reported and not used.

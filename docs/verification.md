@@ -26,7 +26,7 @@ workspace root.
 | HakiOS kernel build | `kernel/build.sh -j6` | `built kernel at .../DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837` |
 | HakiOS image | `make image DEVICE=a71 DEFCONFIG=phone_ufs` | `build/images/a71/a71.payload`, command line ends `ufs=2` |
 | Host test suite | `hakios/workbench/run.sh` | 195 sections ran; the only red is `boards_test.py::test_the_repository_names_no_phone`, because upstream `common` tracks the `redmi-note-10-je` package (not this port's code). One timing-sensitive `touch_ft5x06_test` scenario failed under load; it now waits for two looks and passes 24/24 |
-| SEC Y771 touch driver (host) | `hakios/workbench/touch_sec_ts_test.c` (built and run by `hakios/workbench/run.sh`) | 10 scenarios pass against a model of the chip on the fake I2C bus: boot argument absent, look only, ready and one finger, several fingers, an empty stack, an invalid event, an overflow, the pins the other way round, a chip that stops answering, the bus given back. Not hardware: the chip is a model written from the vendor driver's registers. |
+| SEC Y771 touch driver (host) | `hakios/workbench/touch_sec_ts_test.c` (built and run by `hakios/workbench/run.sh`) | 11 scenarios pass against a model of the chip on the fake I2C bus: boot argument absent, look only (nothing powered, and the pins as found after the run's end), ready and one finger, several fingers, a lift that names another type (a palm's release still posts UP; a jig's press posts nothing), an empty stack, an invalid event, an overflow, the pins the other way round (given back as found), a chip that stops answering, the bus and both supplies given back at the end (AVDD's pin as found, DVDD disabled again). Not hardware: the chip is a model written from the vendor driver's registers. |
 | SEC Y771 board check | `hakios/tools/boards.py check` | covers the `touch-sec-ts` feature (refused without `touch-i2c { }`, and without `pins { }` and `spmi { }` in the SoC file) and a `dvdd` whose peripheral is not 0xc0 to 0xcf |
 | Mutation checks | the five `workbench/mutate.sh` cases at the end of `run.sh` | 5/5 in the wanted exit codes (the full run stopped at this section, so they were run again by hand) |
 
@@ -134,8 +134,8 @@ the archived copy, not a reproducible build; rebuild and compare FVMAIN with
 
 | File | Size | sha256 |
 | --- | --- | --- |
-| HakiOS kernel `mach.development.bcm2837` | 18,421,816 | `c8342ed44f777a58e2ab7fe8c03b780aceac8ee78ebf1748eb469feb81a34ac0` |
-| HakiOS payload `a71.payload`, `ufs=2` | 18,513,736 | `718fadd827736f0bf9fcb21e7a11f344bd990a723c5c640faca381081cb2b54c` |
+| HakiOS kernel `mach.development.bcm2837` | 18,421,856 | `6fef737f6e92c768c892dd2d6eea32e5c9532c90600b1e7fbd6b2a79dcee253e` |
+| HakiOS payload `a71.payload`, `ufs=2` | 18,513,768 | `c46e24e685f48520011d95ec612293bcaf4f25ea1fe0f28477bebbc2fe10fbf7` |
 | HakiOS loader `loader.efi` inside it | 91,648 | `d3153a14f19ddf67f3c5e1252cc06ec11705d362833e1b5e708b11d2e97035dc` |
 | HakiOS payload before it | 18,512,552 | `6baa6d8cf1d52570952725994e19e1cf5d81a739d3d3a79758c1ba751d9a0873` (kept at `a71/artifacts/a71-payload-pre-ufs.payload`) |
 
