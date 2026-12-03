@@ -101,6 +101,19 @@ adb pull /tmp/sda-gpt.bin /home/signalss/a71/artifacts/android/partitions/sda-gp
 
 Keep that file: it restores both GPT copies and both sets of GUIDs.
 
+If `sgdisk` is missing from the recovery, the same two copies can be saved raw, and they are what a
+restore would write back (nothing here writes while saving):
+
+```sh
+adb shell 'SZ=$(cat /sys/class/block/sda/size); dd if=/dev/block/sda of=/tmp/sda-gpt-head.bin bs=512 count=34; dd if=/dev/block/sda of=/tmp/sda-gpt-tail.bin bs=512 skip=$((SZ-33))'
+adb pull /tmp/sda-gpt-head.bin /home/signalss/a71/artifacts/android/partitions/
+adb pull /tmp/sda-gpt-tail.bin /home/signalss/a71/artifacts/android/partitions/
+```
+
+A restore from those (only if the table is actually broken) is `dd if=sda-gpt-head.bin
+of=/dev/block/sda bs=512 count=34 conv=fsync` and the tail at `skip=$((SZ-33))`; the partition
+entries inside them already carry the names and GUIDs as of the backup.
+
 The same command prints the **type GUID** and **unique GUID** of partition 32. Write them into
 `hakios/arch/arm64/boot/dts/a71/board.dts` (the `storage { }` section), for example:
 
